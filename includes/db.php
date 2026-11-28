@@ -15,7 +15,9 @@ function db(): PDO
 
     $file = __DIR__ . '/../config/database.local.php';
     if (!is_file($file)) {
-        http_response_code(500);
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
         exit('Missing config/database.local.php: copy config/database.example.php to it.');
     }
     $cfg = require $file;
@@ -36,7 +38,9 @@ function db(): PDO
         ]);
     } catch (PDOException $e) {
         error_log('DB connection failed: ' . $e->getMessage());
-        http_response_code(500);
+        if (!headers_sent()) {
+            http_response_code(500);
+        }
         exit('Database connection failed. Check XAMPP MySQL and config/database.local.php.');
     }
 

@@ -44,9 +44,14 @@ $roleLabels = [
             <div class="nav-collapse" id="navCollapse" style="display: flex; flex: 1; align-items: center; justify-content: space-between;">
                 <nav class="nav-menu" aria-label="Navigation principale">
                     <a class="nav-link <?= $currentPage === 'index.php' ? 'active' : '' ?>" href="index.php">Accueil</a>
-                    <a class="nav-link <?= in_array($currentPage, ['events.php', 'event.php'], true) ? 'active' : '' ?>" href="events.php">Évènements</a>
+                    <a class="nav-link <?= in_array($currentPage, ['events.php', 'event.php', 'event_edit.php'], true) ? 'active' : '' ?>" href="events.php">Évènements</a>
+
+                    <?php if ($navUser): ?>
+                        <a class="nav-link <?= $currentPage === 'my_registrations.php' ? 'active' : '' ?>" href="my_registrations.php">Mes inscriptions</a>
+                    <?php endif; ?>
 
                     <?php if ($navUser && in_array($navUser['role'], ['organizer', 'admin'], true)): ?>
+                        <a class="nav-link <?= $currentPage === 'my_events.php' ? 'active' : '' ?>" href="my_events.php">Mes évènements</a>
                         <a class="nav-link <?= $currentPage === 'event_create.php' ? 'active' : '' ?>" href="event_create.php">+ Créer un évènement</a>
                     <?php endif; ?>
 
