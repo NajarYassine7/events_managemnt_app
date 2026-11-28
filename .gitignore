@@ -13,5 +13,14 @@ generated/
 
 # Logs and OS files
 *.log
+*.bak
+*.tmp
+*.swp
+*.swo
+*~
 .DS_Store
 Thumbs.db
+desktop.ini
+
+# Test caches
+.phpunit.result.cache

@@ -86,7 +86,9 @@ class Event
         $capacity = filter_var($data['max_capacity'] ?? null, FILTER_VALIDATE_INT, [
             'options' => ['min_range' => 1],
         ]);
-                if ($excludeEventId !== null && $capacity !== false) {
+        if ($capacity === false) {
+            $errors['max_capacity'] = 'Capacité minimale : 1.';
+        } elseif ($excludeEventId !== null) {
             // editing: never go below the seats already taken (pending + confirmed)
             $stmt = db()->prepare(
                 "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('pending', 'confirmed')"
@@ -97,16 +99,13 @@ class Event
                 $errors['max_capacity'] = 'Capacité inférieure aux places déjà réservées (' . $taken . ').';
             }
         }
-        if ($capacity === false) {
-            $errors['max_capacity'] = 'Capacité minimale : 1.';
-        }
 
         $venueId = filter_var($data['venue_id'] ?? null, FILTER_VALIDATE_INT);
         $venue = $venueId === false ? null : Venue::findById($venueId);
         if ($venue === null) {
             $errors['venue_id'] = "Le lieu n'existe pas.";
         } else {
-            if ($capacity !== false && $capacity > (int)$venue['capacity']) {
+            if ($capacity !== false && !isset($errors['max_capacity']) && $capacity > (int)$venue['capacity']) {
                 $errors['max_capacity'] = 'La capacité dépasse celle du lieu ('
                     . (int)$venue['capacity'] . ' places).';
             }
@@ -125,7 +124,7 @@ class Event
             return false;
         }
         return $user['role'] === 'admin'
-    || ($user['role'] === 'organizer' && (int)$event['organizer_id'] === (int)$user['id']);
+            || ($user['role'] === 'organizer' && (int)$event['organizer_id'] === (int)$user['id']);
     }
 
     /** Liste filtrée des événements (ex. ['organizer_id' => 3]), avec le nom du lieu. */

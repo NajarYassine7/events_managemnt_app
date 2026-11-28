@@ -14,7 +14,9 @@ require __DIR__ . '/../includes/header.php';
     <h1>Événements</h1>
 
     <?php if (in_array(current_user()['role'], ['organizer', 'admin'], true)): ?>
-        <p><a class="primary" href="event_create.php">Créer un événement</a></p>
+        <div class="btn-row">
+            <a class="btn-nav-primary" href="event_create.php">+ Créer un événement</a>
+        </div>
     <?php endif; ?>
 
     <?php if ($events === []): ?>
