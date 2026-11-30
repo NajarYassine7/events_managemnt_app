@@ -8,6 +8,8 @@ require_login();
 $user = current_user();
 
 $registrations = Registration::findByUser((int)$user['id']);
+// ONE grouped query for every waitlist position of this user (no query per row).
+$waitlistPositions = Registration::waitlistPositionsForUser((int)$user['id']);
 
 /** 2026-12-10 -> 10/12/2026 */
 function reg_format_date(string $date): string
@@ -53,6 +55,9 @@ require __DIR__ . '/../includes/header.php';
                             <span class="badge badge-<?= e($r['status']) ?>">
                                 <?= e(Registration::statusLabel($r['status'])) ?>
                             </span>
+                            <?php if ($r['status'] === 'waitlisted' && isset($waitlistPositions[(int)$r['id']])): ?>
+                                <br><small>Position : <?= (int)$waitlistPositions[(int)$r['id']] ?></small>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <?php if (Registration::canCancel($r['status'], $isPast)): ?>

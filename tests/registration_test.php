@@ -41,7 +41,19 @@ $res = Registration::register(5, 3);
 check('rejected user cannot register again (409)',        !$res['ok'] && $res['code'] === 409);
 
 $res = Registration::register(9, 2);
-check('full event refuses the registration',              !$res['ok'] && str_contains($res['message'], 'complet'));
+$waitRow = Registration::findByUserAndEvent(9, 2);
+check(
+    'full event puts the registration on the waiting list',
+    $res['ok'] && $waitRow !== null && $waitRow['status'] === 'waitlisted'
+);
+check(
+    'the new user is last in the queue (position 3)',
+    $waitRow !== null && Registration::waitlistPosition((int)$waitRow['id']) === 3
+);
+check('the waitlist position is in the message', str_contains($res['message'], 'liste d\'attente'));
+if ($waitRow !== null) {
+    db()->prepare('DELETE FROM registrations WHERE id = ?')->execute([(int)$waitRow['id']]);
+}
 
 $res = Registration::register(7, 4);
 check('past event refuses the registration',              !$res['ok'] && str_contains($res['message'], 'passé'));
@@ -88,5 +100,65 @@ $after = Registration::findById(9);
 check('owner can cancel a pending registration',          $res['ok'] && $after !== null && $after['status'] === 'cancelled');
 check('cancelling frees the seat (event 3: 1 -> 0)',      Registration::seatsTaken(3) === 0);
 db()->exec("UPDATE registrations SET status = 'pending' WHERE id = 9");   // restore the seed
+
+// ---- waiting list: positions, promotion, no queue jumping -----------------
+check('waitlistPosition(7) = 1', Registration::waitlistPosition(7) === 1);
+check('waitlistPosition(8) = 2', Registration::waitlistPosition(8) === 2);
+check('waitlistPosition is null for a confirmed row', Registration::waitlistPosition(4) === null);
+check('waitlistPositionsForUser(7) is [7 => 1]', Registration::waitlistPositionsForUser(7) === [7 => 1]);
+check('waitlistPositionsForUser(8) is [8 => 2]', Registration::waitlistPositionsForUser(8) === [8 => 2]);
+
+// cancelling a confirmed registration frees a seat: the oldest waiter is promoted
+$res = Registration::cancel(4, 4);      // row 4: user 4, confirmed, event 2
+$r7 = Registration::findById(7);
+$r8 = Registration::findById(8);
+check('owner can cancel a confirmed registration',        $res['ok']);
+check('oldest waiter (7) is promoted to pending',         $r7 !== null && $r7['status'] === 'pending');
+check('promotion keeps the original registered_at',       $r7 !== null && $r7['registered_at'] === '2026-11-20 09:20:00');
+check('next waiter (8) is now position 1',                Registration::waitlistPosition(8) === 1);
+check('seats taken stay at 3 after a promotion',          Registration::seatsTaken(2) === 3);
+db()->exec("UPDATE registrations SET status = 'confirmed' WHERE id = 4");                              // restore
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+
+// cancelling a waitlisted registration frees no seat: nobody is promoted
+$res = Registration::cancel(8, 8);      // row 8: user 8, waitlisted
+$r8 = Registration::findById(8);
+check('owner can cancel a waitlisted registration',       $res['ok'] && $r8 !== null && $r8['status'] === 'cancelled');
+check('cancelling a waiter promotes nobody',              (Registration::findById(7)['status'] ?? null) === 'waitlisted');
+check('no seat was freed (still 3)',                      Registration::seatsTaken(2) === 3);
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+
+// a free seat does not let a newcomer jump the queue while someone waits
+db()->exec("UPDATE registrations SET status = 'waitlisted' WHERE id = 11");   // event 3: 1 seat taken, 1 waiter
+$res = Registration::register(7, 3);
+$jump = Registration::findByUserAndEvent(7, 3);
+check(
+    'free seat but someone waitlisted: newcomer is waitlisted',
+    $res['ok'] && $jump !== null && $jump['status'] === 'waitlisted'
+);
+check(
+    'newcomer goes after the existing waiter (position 2)',
+    $jump !== null && Registration::waitlistPosition((int)$jump['id']) === 2
+);
+if ($jump !== null) {
+    db()->prepare('DELETE FROM registrations WHERE id = ?')->execute([(int)$jump['id']]);
+}
+db()->exec("UPDATE registrations SET status = 'cancelled', registered_at = '2026-11-21 11:20:00' WHERE id = 11");
+
+// a capacity increase frees two seats: a standalone promoteNext() promotes two people
+db()->exec('UPDATE events SET max_capacity = 5 WHERE id = 2');
+$promoted = Registration::promoteNext(2);
+$r7 = Registration::findById(7);
+$r8 = Registration::findById(8);
+check('a capacity increase promotes the two oldest waiters', $promoted === [7, 8]);
+check(
+    'both promoted registrations are pending',
+    $r7 !== null && $r8 !== null && $r7['status'] === 'pending' && $r8['status'] === 'pending'
+);
+check('event 2 is full again (5 / 5)',                    Registration::seatsTaken(2) === 5);
+check('a second promoteNext() call promotes nobody',      Registration::promoteNext(2) === []);
+db()->exec('UPDATE events SET max_capacity = 3 WHERE id = 2');                                         // restore
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
 
 echo PHP_EOL . 'Done. Re-import sql/seed.sql to be sure the data is back to its original state.' . PHP_EOL;

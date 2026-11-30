@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * Registration box, required by public/event.php (B's page, guarded by is_file()).
  * Needs $event in scope: the row returned by Event::findById().
@@ -16,6 +18,11 @@ if ($rbUser !== null && isset($event['id'])):
     $rbTaken   = Registration::seatsTaken($rbEventId);
     $rbMax     = (int)$event['max_capacity'];
     $rbLeft    = max(0, $rbMax - $rbTaken);
+    $rbWaiting = Registration::waitlistCount($rbEventId);
+    $rbFull    = $rbTaken >= $rbMax || $rbWaiting > 0;
+    $rbPosition = $rbStatus === 'waitlisted' && $rbReg !== null
+        ? Registration::waitlistPosition((int)$rbReg['id'])
+        : null;
 ?>
     <section class="card registration-box">
         <h2>Inscription</h2>
@@ -26,6 +33,10 @@ if ($rbUser !== null && isset($event['id'])):
                 Votre statut :
                 <span class="badge badge-<?= e($rbStatus) ?>"><?= e(Registration::statusLabel($rbStatus)) ?></span>
             </p>
+
+            <?php if ($rbPosition !== null): ?>
+                <p>Position dans la liste d'attente : <strong><?= $rbPosition ?></strong>.</p>
+            <?php endif; ?>
 
             <?php if ($rbStatus === 'rejected'): ?>
                 <p>Votre inscription a été refusée par l'organisateur.</p>
@@ -47,8 +58,18 @@ if ($rbUser !== null && isset($event['id'])):
 
             <?php if ($rbPast): ?>
                 <p>Cet événement est passé : les inscriptions sont fermées.</p>
-            <?php elseif ($rbLeft === 0): ?>
-                <p>Cet événement est complet.</p>
+            <?php elseif ($rbFull): ?>
+                <?php if ($rbLeft > 0): ?>
+                    <p>Des personnes sont déjà en liste d'attente : les nouvelles inscriptions passent après elles.</p>
+                <?php else: ?>
+                    <p>Cet événement est complet.</p>
+                <?php endif; ?>
+                <form method="post" action="event_register.php">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="action" value="register">
+                    <input type="hidden" name="event_id" value="<?= $rbEventId ?>">
+                    <button type="submit" class="btn-nav-primary">Rejoindre la liste d'attente</button>
+                </form>
             <?php else: ?>
                 <form method="post" action="event_register.php">
                     <?= csrf_field() ?>
