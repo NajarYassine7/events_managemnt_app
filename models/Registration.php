@@ -8,8 +8,9 @@ require_once __DIR__ . '/../includes/db.php';
  * Registration model: all SQL for the `registrations` table lives here.
  *
  * Seats taken = pending + confirmed (same rule as the class diagram).
- * First version WITHOUT a waiting list: a full event refuses the registration.
- * Sprint 3 moves register()/cancel() into RegistrationService and adds the waiting list.
+ * When the event is full (or someone is already waiting), a registration is 'waitlisted'.
+ * The queue is ordered by (registered_at, id); a freed seat promotes the oldest waiter to
+ * 'pending' inside the same transaction (Registration::promoteNext()).
  *
  * Lock order, always the same to avoid deadlocks: the EVENT row first, then the registration row.
  * "Past" is decided by MySQL (NOW()), so PHP and MySQL can never disagree about the time zone.
@@ -103,6 +104,67 @@ class Registration
         return (int)$stmt->fetchColumn();
     }
 
+    /** Number of people waiting for a seat. */
+    public static function waitlistCount(int $eventId): int
+    {
+        $stmt = db()->prepare(
+            "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status = 'waitlisted'"
+        );
+        $stmt->execute([$eventId]);
+        return (int)$stmt->fetchColumn();
+    }
+
+    /** Position of a waitlisted registration (1 = next in line), or null if it is not waitlisted. */
+    public static function waitlistPosition(int $registrationId): ?int
+    {
+        $reg = self::findById($registrationId);
+        if ($reg === null || $reg['status'] !== 'waitlisted') {
+            return null;
+        }
+        return self::countOlderWaitlisted(
+            (int)$reg['event_id'],
+            (string)$reg['registered_at'],
+            $registrationId
+        ) + 1;
+    }
+
+    /**
+     * Positions of a user's waitlisted registrations: [registration_id => position],
+     * computed in ONE query (no query per row).
+     */
+    public static function waitlistPositionsForUser(int $userId): array
+    {
+        $stmt = db()->prepare(
+            "SELECT r.id, COUNT(w.id) + 1 AS position
+             FROM registrations r
+             LEFT JOIN registrations w
+               ON w.event_id = r.event_id
+              AND w.status = 'waitlisted'
+              AND (w.registered_at < r.registered_at
+                   OR (w.registered_at = r.registered_at AND w.id < r.id))
+             WHERE r.user_id = ? AND r.status = 'waitlisted'
+             GROUP BY r.id"
+        );
+        $stmt->execute([$userId]);
+        $positions = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $positions[(int)$row['id']] = (int)$row['position'];
+        }
+        return $positions;
+    }
+
+    /** How many waitlisted rows are strictly older than this (registered_at, id) pair. */
+    private static function countOlderWaitlisted(int $eventId, string $registeredAt, int $registrationId): int
+    {
+        $stmt = db()->prepare(
+            "SELECT COUNT(*) FROM registrations
+             WHERE event_id = ? AND status = 'waitlisted'
+               AND (registered_at < ? OR (registered_at = ? AND id < ?))"
+        );
+        $stmt->execute([$eventId, $registeredAt, $registeredAt, $registrationId]);
+        return (int)$stmt->fetchColumn();
+    }
+
     /** True once the event date + time have passed (also true if the event does not exist). */
     public static function eventIsPast(int $eventId): bool
     {
@@ -119,10 +181,11 @@ class Registration
     // ------------------------------------------------------------------
 
     /**
-     * Registers a user to an event (status 'pending', to be validated by the organizer).
+     * Registers a user to an event.
      * Rules: the event exists and is not past; a user has ONE row per event (UNIQUE);
-     * a cancelled registration is reused; a rejected one cannot be redone by the user;
-     * a full event refuses (no waiting list yet).
+     * a cancelled registration is reused; a rejected one cannot be redone by the user.
+     * No queue jumping: 'pending' only when a seat is free AND nobody is waitlisted,
+     * otherwise the registration is 'waitlisted'.
      */
     public static function register(int $userId, int $eventId): array
     {
@@ -156,29 +219,43 @@ class Registration
                 return self::abort($pdo, 409, 'Vous êtes déjà inscrit à cet événement.', $eventId);
             }
 
+            // No queue jumping: a free seat is not enough while someone is already waiting.
             $stmt = $pdo->prepare(
                 "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('pending', 'confirmed')"
             );
             $stmt->execute([$eventId]);
-            if ((int)$stmt->fetchColumn() >= (int)$event['max_capacity']) {
-                return self::abort($pdo, 409, 'Cet événement est complet.', $eventId);
-            }
+            $taken = (int)$stmt->fetchColumn();
+
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status = 'waitlisted'"
+            );
+            $stmt->execute([$eventId]);
+            $waiting = (int)$stmt->fetchColumn();
+
+            $status = ($taken < (int)$event['max_capacity'] && $waiting === 0) ? 'pending' : 'waitlisted';
 
             if ($existing !== false) {
                 // cancelled before: reuse the row (UNIQUE user_id + event_id), back of the line
                 $stmt = $pdo->prepare(
-                    "UPDATE registrations SET status = 'pending', registered_at = NOW() WHERE id = ?"
+                    'UPDATE registrations SET status = ?, registered_at = NOW() WHERE id = ?'
                 );
-                $stmt->execute([(int)$existing['id']]);
+                $stmt->execute([$status, (int)$existing['id']]);
+                $registrationId = (int)$existing['id'];
             } else {
                 $stmt = $pdo->prepare(
-                    "INSERT INTO registrations (user_id, event_id, status) VALUES (?, ?, 'pending')"
+                    'INSERT INTO registrations (user_id, event_id, status) VALUES (?, ?, ?)'
                 );
-                $stmt->execute([$userId, $eventId]);
+                $stmt->execute([$userId, $eventId, $status]);
+                $registrationId = (int)$pdo->lastInsertId();
             }
 
+            $message = $status === 'pending'
+                ? "Inscription enregistrée : elle sera confirmée par l'organisateur."
+                : "Cet événement est complet : vous êtes sur la liste d'attente (position "
+                    . self::waitlistPosition($registrationId) . ').';
+
             $pdo->commit();
-            return self::ok("Inscription enregistrée : elle sera confirmée par l'organisateur.", $eventId);
+            return self::ok($message, $eventId);
         } catch (PDOException $ex) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
@@ -191,9 +268,73 @@ class Registration
     }
 
     /**
+     * Promotes waitlisted registrations to 'pending' (keeping their registered_at) as long as
+     * a seat is free and someone is waiting. Returns the promoted ids, in promotion order.
+     * Works inside the caller's transaction (cancel, reject, capacity increase) or standalone:
+     * it then opens its own transaction. Either way the EVENT row is locked first.
+     */
+    public static function promoteNext(int $eventId): array
+    {
+        $pdo = db();
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+
+        $promoted = [];
+        try {
+            // Lock order: the event row first, then the registration rows.
+            $stmt = $pdo->prepare('SELECT max_capacity FROM events WHERE id = ? FOR UPDATE');
+            $stmt->execute([$eventId]);
+            $event = $stmt->fetch();
+            if ($event === false) {
+                if ($ownTransaction) {
+                    $pdo->commit();
+                }
+                return [];
+            }
+
+            while (true) {
+                $stmt = $pdo->prepare(
+                    "SELECT COUNT(*) FROM registrations WHERE event_id = ? AND status IN ('pending', 'confirmed')"
+                );
+                $stmt->execute([$eventId]);
+                if ((int)$stmt->fetchColumn() >= (int)$event['max_capacity']) {
+                    break;
+                }
+
+                $stmt = $pdo->prepare(
+                    "SELECT id FROM registrations WHERE event_id = ? AND status = 'waitlisted'
+                     ORDER BY registered_at, id LIMIT 1 FOR UPDATE"
+                );
+                $stmt->execute([$eventId]);
+                $next = $stmt->fetchColumn();
+                if ($next === false) {
+                    break;
+                }
+
+                $stmt = $pdo->prepare("UPDATE registrations SET status = 'pending' WHERE id = ?");
+                $stmt->execute([(int)$next]);
+                $promoted[] = (int)$next;
+            }
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+            return $promoted;
+        } catch (PDOException $ex) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $ex;
+        }
+    }
+
+    /**
      * Cancels a registration. Only the OWNER can cancel, only while it is pending, confirmed
      * or waitlisted, and not once the event has passed (attendance and statistics depend on it).
-     * No promotion from the waiting list yet: that is Sprint 3.
+     * Cancelling a pending or confirmed registration frees a seat and promotes the next waiter;
+     * cancelling a waitlisted one promotes nobody.
      */
     public static function cancel(int $userId, int $registrationId): array
     {
@@ -233,6 +374,11 @@ class Registration
 
             $stmt = $pdo->prepare("UPDATE registrations SET status = 'cancelled' WHERE id = ?");
             $stmt->execute([$registrationId]);
+
+            // A freed seat goes to the oldest waiter (never when a waiter leaves the queue).
+            if (in_array($locked['status'], ['pending', 'confirmed'], true)) {
+                self::promoteNext($eventId);
+            }
 
             $pdo->commit();
             return self::ok('Votre inscription a été annulée.', $eventId);
