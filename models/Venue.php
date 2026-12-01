@@ -32,8 +32,10 @@ class Venue
     /**
      * Validates raw form data. Returns [] when valid,
      * otherwise ['field' => 'message (in French)'].
+     * When editing ($venueId not null), the capacity may not drop below the
+     * biggest max_capacity of the events already booked in this venue.
      */
-    public static function validate(array $data): array
+    public static function validate(array $data, ?int $venueId = null): array
     {
         $errors = [];
 
@@ -52,6 +54,15 @@ class Venue
         ]);
         if ($capacity === false) {
             $errors['capacity'] = 'La capacité doit être un nombre entier supérieur à 0.';
+        } elseif ($venueId !== null) {
+            // editing: the venue must still be able to host its biggest event
+            $stmt = db()->prepare('SELECT MAX(max_capacity) FROM events WHERE venue_id = ?');
+            $stmt->execute([$venueId]);
+            $biggest = $stmt->fetchColumn();
+            if ($biggest !== null && $biggest !== false && $capacity < (int)$biggest) {
+                $errors['capacity'] = "Capacité inférieure à celle d'un événement déjà programmé dans ce lieu ("
+                    . (int)$biggest . ' places maximum).';
+            }
         }
 
         $description = trim((string)($data['description'] ?? ''));
@@ -79,12 +90,39 @@ class Venue
     }
 
     /**
-     * Deletes a venue. Throws a PDOException (code 1451) if events still use it
-     * (ON DELETE RESTRICT): the controller catches it and shows a message.
+     * Updates a venue. Call validate() with the venue id first.
      */
-    public static function delete(int $id): void
+    public static function update(int $id, array $data): void
     {
-        $stmt = db()->prepare('DELETE FROM venues WHERE id = ?');
-        $stmt->execute([$id]);
+        $stmt = db()->prepare(
+            'UPDATE venues SET name = ?, address = ?, capacity = ?, description = ? WHERE id = ?'
+        );
+        $description = trim((string)($data['description'] ?? ''));
+        $stmt->execute([
+            trim((string)$data['name']),
+            trim((string)$data['address']),
+            (int)$data['capacity'],
+            $description === '' ? null : $description,
+            $id,
+        ]);
+    }
+
+    /**
+     * Deletes a venue. Returns false if events still use it
+     * (ON DELETE RESTRICT: MySQL error 1451), so the page can show a French message.
+     * Any other SQL error is rethrown.
+     */
+    public static function delete(int $id): bool
+    {
+        try {
+            $stmt = db()->prepare('DELETE FROM venues WHERE id = ?');
+            $stmt->execute([$id]);
+            return true;
+        } catch (PDOException $ex) {
+            if (($ex->errorInfo[1] ?? 0) === 1451) {
+                return false;
+            }
+            throw $ex;
+        }
     }
 }
