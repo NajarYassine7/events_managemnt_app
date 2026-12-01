@@ -77,6 +77,38 @@ class Registration
         return $row === false ? null : $row;
     }
 
+    /**
+     * Registrations of an event, with the participant's name and e-mail, for the organizer's page.
+     * Actionable rows come first (pending, confirmed, waitlisted, cancelled, rejected), then
+     * chronological order. Waitlisted rows are in queue order and carry waitlist_position
+     * (1 = next), computed from that order.
+     */
+    public static function findByEvent(int $eventId): array
+    {
+        $stmt = db()->prepare(
+            "SELECT r.id, r.user_id, r.status, r.registered_at,
+                    u.name AS user_name, u.email AS user_email
+             FROM registrations r
+             JOIN users u ON u.id = r.user_id
+             WHERE r.event_id = ?
+             ORDER BY FIELD(r.status, 'pending', 'confirmed', 'waitlisted', 'cancelled', 'rejected'),
+                      r.registered_at, r.id"
+        );
+        $stmt->execute([$eventId]);
+
+        $rows = $stmt->fetchAll();
+        $position = 0;
+        foreach ($rows as $index => $row) {
+            if ($row['status'] === 'waitlisted') {
+                $position++;
+                $rows[$index]['waitlist_position'] = $position;
+            } else {
+                $rows[$index]['waitlist_position'] = null;
+            }
+        }
+        return $rows;
+    }
+
     public static function findById(int $id): ?array
     {
         $stmt = db()->prepare('SELECT ' . self::COLUMNS . ' FROM registrations WHERE id = ?');
@@ -390,6 +422,122 @@ class Registration
         }
     }
 
+    /**
+     * Confirms a pending registration (organizer/admin action). Refused for past events
+     * and for any status other than 'pending'. Locks the event row first.
+     */
+    public static function confirm(int $registrationId): array
+    {
+        $reg = self::findById($registrationId);
+        if ($reg === null) {
+            return self::fail(404, 'Inscription introuvable.');
+        }
+        $eventId = (int)$reg['event_id'];
+
+        $pdo = db();
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+        try {
+            // same lock order everywhere: event first, then the registration
+            $stmt = $pdo->prepare(
+                'SELECT (TIMESTAMP(event_date, event_time) <= NOW()) AS is_past
+                 FROM events WHERE id = ? FOR UPDATE'
+            );
+            $stmt->execute([$eventId]);
+            $event = $stmt->fetch();
+
+            $stmt = $pdo->prepare('SELECT status FROM registrations WHERE id = ? FOR UPDATE');
+            $stmt->execute([$registrationId]);
+            $locked = $stmt->fetch();
+
+            if ($event === false || $locked === false) {
+                return self::abortOwn($pdo, $ownTransaction, 404, 'Inscription introuvable.');
+            }
+            if ((int)$event['is_past'] === 1) {
+                return self::abortOwn($pdo, $ownTransaction, 409, "L'événement est passé : la validation n'est plus possible.", $eventId);
+            }
+            if ($locked['status'] !== 'pending') {
+                return self::abortOwn($pdo, $ownTransaction, 409, 'Seule une inscription en attente peut être confirmée.', $eventId);
+            }
+
+            $stmt = $pdo->prepare("UPDATE registrations SET status = 'confirmed' WHERE id = ?");
+            $stmt->execute([$registrationId]);
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+            return self::ok('Inscription confirmée.', $eventId);
+        } catch (PDOException $ex) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $ex;
+        }
+    }
+
+    /**
+     * Rejects a pending, confirmed or waitlisted registration (organizer/admin action).
+     * Refused for past events and for cancelled/rejected rows. A freed seat (pending or
+     * confirmed) immediately goes to the oldest waiter, inside the same transaction.
+     */
+    public static function reject(int $registrationId): array
+    {
+        $reg = self::findById($registrationId);
+        if ($reg === null) {
+            return self::fail(404, 'Inscription introuvable.');
+        }
+        $eventId = (int)$reg['event_id'];
+
+        $pdo = db();
+        $ownTransaction = !$pdo->inTransaction();
+        if ($ownTransaction) {
+            $pdo->beginTransaction();
+        }
+        try {
+            // same lock order everywhere: event first, then the registration
+            $stmt = $pdo->prepare(
+                'SELECT (TIMESTAMP(event_date, event_time) <= NOW()) AS is_past
+                 FROM events WHERE id = ? FOR UPDATE'
+            );
+            $stmt->execute([$eventId]);
+            $event = $stmt->fetch();
+
+            $stmt = $pdo->prepare('SELECT status FROM registrations WHERE id = ? FOR UPDATE');
+            $stmt->execute([$registrationId]);
+            $locked = $stmt->fetch();
+
+            if ($event === false || $locked === false) {
+                return self::abortOwn($pdo, $ownTransaction, 404, 'Inscription introuvable.');
+            }
+            if ((int)$event['is_past'] === 1) {
+                return self::abortOwn($pdo, $ownTransaction, 409, "L'événement est passé : la validation n'est plus possible.", $eventId);
+            }
+            if (!in_array($locked['status'], ['pending', 'confirmed', 'waitlisted'], true)) {
+                return self::abortOwn($pdo, $ownTransaction, 409, 'Cette inscription ne peut pas être refusée.', $eventId);
+            }
+
+            $stmt = $pdo->prepare("UPDATE registrations SET status = 'rejected' WHERE id = ?");
+            $stmt->execute([$registrationId]);
+
+            // A rejected waiter frees no seat; a rejected pending/confirmed one does.
+            if (in_array($locked['status'], ['pending', 'confirmed'], true)) {
+                self::promoteNext($eventId);
+            }
+
+            if ($ownTransaction) {
+                $pdo->commit();
+            }
+            return self::ok('Inscription refusée.', $eventId);
+        } catch (PDOException $ex) {
+            if ($ownTransaction && $pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $ex;
+        }
+    }
+
     // ------------------------------------------------------------------
     // Result helpers
     // ------------------------------------------------------------------
@@ -408,6 +556,18 @@ class Registration
     private static function abort(PDO $pdo, int $code, string $message, ?int $eventId = null): array
     {
         if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return self::fail($code, $message, $eventId);
+    }
+
+    /**
+     * Same as abort(), but only rolls back when this call opened the transaction:
+     * a caller's transaction must survive a refused confirm()/reject().
+     */
+    private static function abortOwn(PDO $pdo, bool $ownTransaction, int $code, string $message, ?int $eventId = null): array
+    {
+        if ($ownTransaction && $pdo->inTransaction()) {
             $pdo->rollBack();
         }
         return self::fail($code, $message, $eventId);
