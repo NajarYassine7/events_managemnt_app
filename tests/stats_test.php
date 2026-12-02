@@ -64,4 +64,22 @@ check('attendance event 4 = 66.67 (2/3)',   same(Stats::attendanceRate(4), 66.67
 check('attendance event 1 = 0 (nobody marked present yet)', same(Stats::attendanceRate(1), 0.0));
 check('attendance event 3 = null (no confirmed)',          Stats::attendanceRate(3) === null);
 
+// ---- registrations by month ----------------------------------------------
+$m                = Stats::registrationsByMonth();
+$months           = array_column($m, 'month');
+$sortedMonths     = $months;
+sort($sortedMonths);
+$allRegistrations = array_sum(array_column($r, 'total'));   // $r = registrationsByEvent() plus haut
+
+check('by month: at least one month',                count($m) >= 1);
+check('by month: total = all registrations',         array_sum(array_column($m, 'total')) === $allRegistrations);
+check('by month: format YYYY-MM',
+    count(array_filter($months, fn($x) => preg_match('/^\d{4}-\d{2}$/', $x) === 1)) === count($months));
+check('by month: sorted oldest first, no duplicate', $months === $sortedMonths && $months === array_values(array_unique($months)));
+
+// Valeurs du seed : 14 inscriptions, toutes importées le même mois.
+// On ne teste pas un mois précis ('2026-11') : registered_at vaut CURRENT_TIMESTAMP
+// par défaut, donc le mois change selon la date d'import du seed.
+check('by month: seed total = 14',                   array_sum(array_column($m, 'total')) === 14);
+check('by month: seed imported in a single month',   count($m) === 1);
 echo PHP_EOL . 'Done.' . PHP_EOL;

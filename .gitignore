@@ -1,5 +1,6 @@
 .env
 vendor/
+tests/out_*.pdf
 node_modules/
 .idea/
 .vscode/
