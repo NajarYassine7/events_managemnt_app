@@ -148,4 +148,24 @@ class Stats
         }
         return round((int)$row['present'] / $confirmed * 100, 2);
     }
+     
+    public static function registrationsByMonth(): array
+    {
+        $stmt = db()->prepare(
+            "SELECT DATE_FORMAT(registered_at, '%Y-%m') AS month, COUNT(*) AS total
+             FROM registrations
+             GROUP BY month
+             ORDER BY month"
+        );
+        $stmt->execute();
+
+        $rows = [];
+        foreach ($stmt->fetchAll() as $row) {
+            $rows[] = [
+                'month' => $row['month'],
+                'total' => (int)$row['total'],
+            ];
+        }
+        return $rows;
+    }
 }

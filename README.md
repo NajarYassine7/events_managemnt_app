@@ -82,4 +82,10 @@ Sprint 0 (Day 1) design and setup · Sprint 1 (Days 2-3) auth · Sprint 2 (Days 
 - Naming: `venue` / `venue_id`, `max_capacity`, `event_date`, `event_time`, `password_hash`.
 - Registration statuses: `pending`, `confirmed`, `waitlisted`, `cancelled`, `rejected`.
 - Shared functions: `db()`, `current_user()`, `require_login()`, `require_role(array $roles)`, `csrf_token()`, `csrf_check()`, `e()`.
-- Security baseline: prepared statements only, `password_hash`/`password_verify`, CSRF token on every POST form, escape all output with `e()`, validate on the server, check ownership on every edit/delete.
+- Security baseline: prepared statements only, `password_hash`/`password_verify`, CSRF token on every POST form, escape all output with `e()`, validate on the server, check ownership on every edit/delete.*
+
+## Installer les dépendances PHP
+
+Le dossier `vendor/` n'est pas versionné. Après un clone ou un pull :
+
+    composer install
