@@ -9,6 +9,7 @@ declare(strict_types=1);
  * The script restores what it changes; re-import seed.sql afterwards anyway.
  */
 require __DIR__ . '/../models/Registration.php';
+require_once __DIR__ . '/../models/Event.php';
 
 function check(string $label, bool $ok): void
 {
@@ -160,5 +161,105 @@ check('a second promoteNext() call promotes nobody',      Registration::promoteN
 db()->exec('UPDATE events SET max_capacity = 3 WHERE id = 2');                                         // restore
 db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
 db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+
+// ---- registration management: findByEvent, confirm, reject -----------------
+$rows = Registration::findByEvent(2);
+$byId = [];
+foreach ($rows as $row) {
+    $byId[(int)$row['id']] = $row;
+}
+$waitlistedOrder = [];
+foreach ($rows as $row) {
+    if ($row['status'] === 'waitlisted') {
+        $waitlistedOrder[] = (int)$row['id'];
+    }
+}
+check('findByEvent(2) returns 5 registrations',              count($rows) === 5);
+check(
+    'findByEvent exposes the participant name and e-mail',
+    ($byId[7]['user_name'] ?? '') === 'Participant Quatre' && ($byId[7]['user_email'] ?? '') === 'p4@ensa.test'
+);
+check(
+    'findByEvent gives waitlist positions 1 and 2',
+    ($byId[7]['waitlist_position'] ?? null) === 1 && ($byId[8]['waitlist_position'] ?? null) === 2
+);
+check('waitlisted rows are listed in queue order',           $waitlistedOrder === [7, 8]);
+
+// confirm: only from pending
+$res = Registration::confirm(6);        // row 6: user 6, pending, event 2
+$r6 = Registration::findById(6);
+check('confirm turns a pending registration into confirmed', $res['ok'] && $r6 !== null && $r6['status'] === 'confirmed');
+db()->exec("UPDATE registrations SET status = 'pending' WHERE id = 6");                               // restore
+
+$res = Registration::confirm(4);        // already confirmed
+check('confirm refuses a confirmed registration (409)',      !$res['ok'] && $res['code'] === 409);
+$res = Registration::confirm(11);       // cancelled
+check('confirm refuses a cancelled registration (409)',      !$res['ok'] && $res['code'] === 409);
+$res = Registration::confirm(10);       // rejected
+check('confirm refuses a rejected registration (409)',       !$res['ok'] && $res['code'] === 409);
+$res = Registration::confirm(12);       // event 4 is past
+check(
+    'confirm is refused on a past event (409)',
+    !$res['ok'] && $res['code'] === 409 && str_contains($res['message'], 'passé')
+);
+
+// reject a pending row: the oldest waiter (7) is promoted
+$res = Registration::reject(6);         // pending, event 2
+$r6 = Registration::findById(6);
+$r7 = Registration::findById(7);
+check('reject turns a pending registration into rejected',   $res['ok'] && $r6 !== null && $r6['status'] === 'rejected');
+check('rejecting a pending registration promotes the oldest waiter',
+    $r7 !== null && $r7['status'] === 'pending');
+check('seats taken stay at 3 after that promotion',          Registration::seatsTaken(2) === 3);
+db()->exec("UPDATE registrations SET status = 'pending' WHERE id = 6");                               // restore
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+
+// reject a confirmed row: same promotion
+$res = Registration::reject(4);         // confirmed, event 2
+check(
+    'rejecting a confirmed registration promotes the oldest waiter',
+    $res['ok'] && (Registration::findById(7)['status'] ?? null) === 'pending'
+);
+db()->exec("UPDATE registrations SET status = 'confirmed' WHERE id = 4");                             // restore
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+
+// reject a waitlisted row: nobody is promoted
+$res = Registration::reject(8);         // waitlisted, event 2
+check(
+    'rejecting a waitlisted registration promotes nobody',
+    $res['ok'] && (Registration::findById(8)['status'] ?? null) === 'rejected'
+        && (Registration::findById(7)['status'] ?? null) === 'waitlisted'
+);
+check('no seat was freed by rejecting a waiter',             Registration::seatsTaken(2) === 3);
+db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+
+$res = Registration::reject(11);        // cancelled
+check('reject refuses a cancelled registration (409)',       !$res['ok'] && $res['code'] === 409);
+$res = Registration::reject(10);        // rejected
+check('reject refuses a rejected registration (409)',        !$res['ok'] && $res['code'] === 409);
+$res = Registration::reject(12);        // event 4 is past
+check(
+    'reject is refused on a past event (409)',
+    !$res['ok'] && $res['code'] === 409 && str_contains($res['message'], 'passé')
+);
+
+// Event::canManage matrix (event 1 belongs to organizer 2)
+$event1 = Event::findById(1);
+check(
+    'canManage: the owner organizer manages event 1',
+    $event1 !== null && Event::canManage($event1, ['id' => 2, 'role' => 'organizer']) === true
+);
+check(
+    'canManage: another organizer does not manage event 1',
+    $event1 !== null && Event::canManage($event1, ['id' => 3, 'role' => 'organizer']) === false
+);
+check(
+    'canManage: an admin always manages',
+    $event1 !== null && Event::canManage($event1, ['id' => 1, 'role' => 'admin']) === true
+);
+check(
+    'canManage: a participant never manages',
+    $event1 !== null && Event::canManage($event1, ['id' => 4, 'role' => 'participant']) === false
+);
 
 echo PHP_EOL . 'Done. Re-import sql/seed.sql to be sure the data is back to its original state.' . PHP_EOL;
