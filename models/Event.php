@@ -245,7 +245,10 @@ class Event
                        e.organizer_id, v.name AS venue_name,
                        COUNT(CASE WHEN r.status IN ('pending', 'confirmed') THEN 1 END) AS seats_taken,
                        COUNT(CASE WHEN r.status = 'pending' THEN 1 END)                 AS pending_count,
-                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count
+                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
+                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
+                    COUNT(r.id)                                                      AS registrations_total
+                       
                 FROM events e
                 JOIN venues v ON v.id = e.venue_id
                 LEFT JOIN registrations r ON r.event_id = e.id"
@@ -310,6 +313,13 @@ class Event
     {
         $stmt = db()->prepare('DELETE FROM events WHERE id = ?');
         $stmt->execute([$id]);
+    }
+        /** Nombre d'inscriptions (tous statuts) qui seront supprimées avec l'événement. */
+    public static function registrationCount(int $eventId): int
+    {
+        $stmt = db()->prepare('SELECT COUNT(*) FROM registrations WHERE event_id = ?');
+        $stmt->execute([$eventId]);
+        return (int)$stmt->fetchColumn();
     }
 
     /** Prochains événements (page d'accueil), avec le nom du lieu. */

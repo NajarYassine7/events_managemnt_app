@@ -25,8 +25,15 @@
         form.addEventListener('submit', function (ev) {
             ev.preventDefault();            // on bloque l'envoi...
             pending = form;
-            text.textContent = '« ' + (form.dataset.title || 'Cet événement')
-                             + ' » sera supprimé définitivement.';
+                       var message = '« ' + (form.dataset.title || 'Cet événement')
+                        + ' » sera supprimé définitivement.';
+            var count = parseInt(form.dataset.registrations || '0', 10);
+            if (count > 0) {
+                message += ' ' + count + (count > 1
+                    ? ' inscriptions seront également supprimées.'
+                    : ' inscription sera également supprimée.');
+            }
+            text.textContent = message;
             dialog.showModal();             // ...et on ouvre la fenêtre
         });
     });

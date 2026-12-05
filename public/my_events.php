@@ -46,8 +46,9 @@ require __DIR__ . '/../includes/header.php';
                         <div class="btn-row">
                             <a class="btn-nav-outline" href="event.php?id=<?= (int)$ev['id'] ?>">Détails</a>
                             <a class="btn-nav-outline" href="event_edit.php?id=<?= (int)$ev['id'] ?>">Modifier</a>
-                            <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
-                                  data-title="<?= e($ev['title']) ?>">
+                          <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
+      data-title="<?= e($ev['title']) ?>"
+      data-registrations="<?= (int)$ev['registrations_total'] ?>">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="id" value="<?= (int)$ev['id'] ?>">
                                 <button type="submit" class="btn-danger-outline">Supprimer</button>
