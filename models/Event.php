@@ -229,6 +229,39 @@ class Event
         $stmt->execute();
         return (int)$stmt->fetchColumn();
     }
+        /**
+     * Liste des événements avec leurs compteurs d'inscriptions, en UNE seule requête.
+     * Mêmes filtres que search() (ex. ['organizer_id' => 3]).
+     * Colonnes ajoutées :
+     *   seats_taken      = inscriptions pending + confirmed (places occupées)
+     *   pending_count    = inscriptions à valider (pending)
+     *   waitlisted_count = personnes en liste d'attente (waitlisted)
+     */
+    public static function searchWithCounts(array $filters = []): array
+    {
+        [$whereSql, $params] = self::buildWhere($filters);
+
+        $sql = "SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
+                       e.organizer_id, v.name AS venue_name,
+                       COUNT(CASE WHEN r.status IN ('pending', 'confirmed') THEN 1 END) AS seats_taken,
+                       COUNT(CASE WHEN r.status = 'pending' THEN 1 END)                 AS pending_count,
+                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count
+                FROM events e
+                JOIN venues v ON v.id = e.venue_id
+                LEFT JOIN registrations r ON r.event_id = e.id"
+             . $whereSql
+             . ' GROUP BY e.id, e.title, e.event_date, e.event_time, e.max_capacity,
+                          e.organizer_id, v.name
+                ORDER BY e.event_date, e.event_time';
+
+        $stmt = db()->prepare($sql);
+        $i = 1;
+        foreach ($params as $value) {
+            $stmt->bindValue($i++, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
 
     /** Insère un événement et retourne son id. Appelez validate() avant. */
     public static function create(array $data, int $organizerId): int
