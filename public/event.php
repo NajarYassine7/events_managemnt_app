@@ -31,6 +31,7 @@ require __DIR__ . '/../includes/header.php';
         <a class="btn-nav-outline" href="events.php">← Retour à la liste</a>
         <?php if (Event::canManage($event, current_user())): ?>
             <a class="btn-nav-primary" href="event_edit.php?id=<?= (int)$event['id'] ?>">Modifier</a>
+            <a class="btn-nav-outline" href="event_registrations.php?event_id=<?= (int)$event['id'] ?>">Gérer les inscriptions</a>
             <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
                   data-title="<?= e($event['title']) ?>">
                 <?= csrf_field() ?>

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 require __DIR__ . '/../includes/bootstrap.php';
 require_once __DIR__ . '/../models/Event.php';
+require_once __DIR__ . '/../models/Registration.php';
 
 require_login();
 
@@ -33,9 +34,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     $errors = Event::validate($old, (int)$event['id']);
-    if ($errors === []) {
+       if ($errors === []) {
         Event::update((int)$event['id'], $old);
-        flash_set('success', 'Événement mis à jour avec succès.');
+
+        // Capacité augmentée : des places se libèrent, la liste d'attente avance.
+        $promoted = [];
+        if ((int)$old['max_capacity'] > (int)$event['max_capacity']) {
+            $promoted = Registration::promoteNext((int)$event['id']);
+        }
+
+        $message = 'Événement mis à jour avec succès.';
+        if ($promoted !== []) {
+            $count = count($promoted);
+            $message .= ' ' . $count . ' personne' . ($count > 1 ? 's' : '')
+                . " de la liste d'attente "
+                . ($count > 1 ? 'sont passées' : 'est passée')
+                . ' en attente de validation.';
+        }
+        flash_set('success', $message);
         redirect('event.php?id=' . (int)$event['id']);
     }
 }
