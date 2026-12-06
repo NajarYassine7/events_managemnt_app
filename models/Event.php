@@ -128,22 +128,141 @@ class Event
     }
 
     /** Liste filtrée des événements (ex. ['organizer_id' => 3]), avec le nom du lieu. */
-    public static function search(array $filters = []): array
+       /**
+     * Construit la clause WHERE à partir des filtres.
+     * Filtres acceptés (tous facultatifs) :
+     *   q (mot-clé), from / to (dates AAAA-MM-JJ), venue_id, organizer_id,
+     *   when ('upcoming' = à venir, 'past' = passés).
+     * Retourne [texte SQL, liste des valeurs]. Les valeurs passent TOUJOURS par des « ? ».
+     */
+    private static function buildWhere(array $filters): array
     {
-        $sql = 'SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
-                       v.name AS venue_name
-                FROM events e
-                JOIN venues v ON v.id = e.venue_id';
+        $where = [];
         $params = [];
 
-        if (isset($filters['organizer_id'])) {
-            $sql .= ' WHERE e.organizer_id = ?';
-            $params[] = (int)$filters['organizer_id'];
+        $q = trim((string)($filters['q'] ?? ''));
+        if ($q !== '') {
+            $where[] = '(e.title LIKE ? OR e.description LIKE ?)';
+            $params[] = '%' . $q . '%';
+            $params[] = '%' . $q . '%';
         }
 
-        $sql .= ' ORDER BY e.event_date, e.event_time';
+        foreach (['from' => '>=', 'to' => '<='] as $key => $operator) {
+            $value = (string)($filters[$key] ?? '');
+            $d = DateTime::createFromFormat('Y-m-d', $value);
+            if ($d !== false && $d->format('Y-m-d') === $value) {
+                $where[] = 'e.event_date ' . $operator . ' ?';
+                $params[] = $value;
+            }
+        }
+
+        $venueId = filter_var($filters['venue_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($venueId !== false) {
+            $where[] = 'e.venue_id = ?';
+            $params[] = $venueId;
+        }
+
+        $organizerId = filter_var($filters['organizer_id'] ?? null, FILTER_VALIDATE_INT);
+        if ($organizerId !== false) {
+            $where[] = 'e.organizer_id = ?';
+            $params[] = $organizerId;
+        }
+
+        $when = $filters['when'] ?? '';
+        if ($when === 'upcoming') {
+            $where[] = 'TIMESTAMP(e.event_date, e.event_time) >= NOW()';
+        } elseif ($when === 'past') {
+            $where[] = 'TIMESTAMP(e.event_date, e.event_time) < NOW()';
+        }
+
+        $sql = $where === [] ? '' : ' WHERE ' . implode(' AND ', $where);
+        return [$sql, $params];
+    }
+
+    /**
+     * Liste filtrée des événements, avec le nom du lieu.
+     * $limit et $offset servent à la pagination (null = pas de limite).
+     */
+    public static function search(array $filters = [], ?int $limit = null, int $offset = 0): array
+    {
+        [$whereSql, $params] = self::buildWhere($filters);
+
+        // Les événements passés s'affichent du plus récent au plus ancien.
+        $order = ($filters['when'] ?? '') === 'past'
+            ? 'e.event_date DESC, e.event_time DESC'
+            : 'e.event_date, e.event_time';
+
+        $sql = 'SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
+                       e.organizer_id, v.name AS venue_name
+                FROM events e
+                JOIN venues v ON v.id = e.venue_id'
+             . $whereSql
+             . ' ORDER BY ' . $order;
+
+        if ($limit !== null) {
+            $sql .= ' LIMIT ? OFFSET ?';
+        }
+
         $stmt = db()->prepare($sql);
-        $stmt->execute($params);
+        $i = 1;
+        foreach ($params as $value) {
+            $stmt->bindValue($i++, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        if ($limit !== null) {
+            $stmt->bindValue($i++, $limit, PDO::PARAM_INT);
+            $stmt->bindValue($i, $offset, PDO::PARAM_INT);
+        }
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    /** Nombre total d'événements qui correspondent aux filtres (pour la pagination). */
+    public static function countSearch(array $filters = []): int
+    {
+        [$whereSql, $params] = self::buildWhere($filters);
+
+        $stmt = db()->prepare('SELECT COUNT(*) FROM events e' . $whereSql);
+        $i = 1;
+        foreach ($params as $value) {
+            $stmt->bindValue($i++, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->execute();
+        return (int)$stmt->fetchColumn();
+    }
+        /**
+     * Liste des événements avec leurs compteurs d'inscriptions, en UNE seule requête.
+     * Mêmes filtres que search() (ex. ['organizer_id' => 3]).
+     * Colonnes ajoutées :
+     *   seats_taken      = inscriptions pending + confirmed (places occupées)
+     *   pending_count    = inscriptions à valider (pending)
+     *   waitlisted_count = personnes en liste d'attente (waitlisted)
+     */
+    public static function searchWithCounts(array $filters = []): array
+    {
+        [$whereSql, $params] = self::buildWhere($filters);
+
+        $sql = "SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
+                       e.organizer_id, v.name AS venue_name,
+                       COUNT(CASE WHEN r.status IN ('pending', 'confirmed') THEN 1 END) AS seats_taken,
+                       COUNT(CASE WHEN r.status = 'pending' THEN 1 END)                 AS pending_count,
+                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
+                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
+                    COUNT(r.id)                                                      AS registrations_total
+                       
+                FROM events e
+                JOIN venues v ON v.id = e.venue_id
+                LEFT JOIN registrations r ON r.event_id = e.id"
+             . $whereSql
+             . ' GROUP BY e.id, e.title, e.event_date, e.event_time, e.max_capacity,
+                          e.organizer_id, v.name
+                ORDER BY e.event_date, e.event_time';
+
+        $stmt = db()->prepare($sql);
+        $i = 1;
+        foreach ($params as $value) {
+            $stmt->bindValue($i++, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
+        }
+        $stmt->execute();
         return $stmt->fetchAll();
     }
 
@@ -194,6 +313,13 @@ class Event
     {
         $stmt = db()->prepare('DELETE FROM events WHERE id = ?');
         $stmt->execute([$id]);
+    }
+        /** Nombre d'inscriptions (tous statuts) qui seront supprimées avec l'événement. */
+    public static function registrationCount(int $eventId): int
+    {
+        $stmt = db()->prepare('SELECT COUNT(*) FROM registrations WHERE event_id = ?');
+        $stmt->execute([$eventId]);
+        return (int)$stmt->fetchColumn();
     }
 
     /** Prochains événements (page d'accueil), avec le nom du lieu. */

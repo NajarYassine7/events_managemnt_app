@@ -21,6 +21,15 @@ if (!Event::canManage($event, current_user())) {
     render_error(403, "Vous n'avez pas le droit de supprimer cet événement.");
 }
 
+// Les inscriptions sont supprimées en cascade avec l'événement : on les compte AVANT.
+$registrations = Event::registrationCount((int)$event['id']);
+
 Event::delete((int)$event['id']);
-flash_set('success', 'Événement supprimé.');
+
+$message = 'Événement supprimé.';
+if ($registrations > 0) {
+    $message = 'Événement supprimé, ainsi que ' . $registrations
+        . ' inscription' . ($registrations > 1 ? 's' : '') . '.';
+}
+flash_set('success', $message);
 redirect('my_events.php');
