@@ -25,6 +25,11 @@ Academic project, ENSA El Jadida. Team of 4, Scrum method, 10-day schedule.
    copy config\database.example.php config\database.local.php
    ```
 6. Open `http://localhost/events_management_app/public/`. It must print **Connected to the database.**
+7. Install the PHP dependencies (Dompdf, used by the PDF attendance lists):
+   ```
+   composer install
+   ```
+   `vendor/` is git-ignored; `composer.json` and `composer.lock` are committed.
 
 If it fails: MySQL not started, database not imported, or `config/database.local.php` missing.
 
@@ -44,6 +49,31 @@ Password for **all** accounts: `Test1234!` (test data only, never use it anywher
 - **After a schema change** (announced by the repo lead): import `sql/schema.sql`, then `sql/seed.sql`.
 
 Each member has their own local database. Nothing is shared live: Git shares the structure and the test data.
+
+The seed dates are relative to the current date (events 1-3 in the future, event 4 in the past), so the seed never expires.
+
+## Tests
+
+Every suite expects a **fresh seed**: import `sql/schema.sql`, then `sql/seed.sql` (see above) before running them. The scripts restore what they change, but a re-import guarantees the expected totals.
+
+Run all six suites at once:
+
+```
+C:\xampp\php\php.exe tests\run_all.php
+```
+
+It prints one line per suite (OK/FAIL counts) and exits with code 1 if any check fails. To run a single suite:
+
+```
+C:\xampp\php\php.exe tests\venue_test.php
+C:\xampp\php\php.exe tests\registration_test.php
+C:\xampp\php\php.exe tests\login_limiter_test.php
+C:\xampp\php\php.exe tests\event_test.php
+C:\xampp\php\php.exe tests\attendance_test.php
+C:\xampp\php\php.exe tests\stats_test.php
+```
+
+Expected totals on a fresh seed: venue 17, registration 69, login limiter 4, event 37, attendance 16, stats 27 — **170 OK, 0 FAIL**.
 
 ## Project structure
 
