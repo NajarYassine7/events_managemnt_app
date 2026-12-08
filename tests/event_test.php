@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  C:\xampp\php\php.exe tests/event_test.php   (MySQL doit tourner)
  * Les données de test sont créées dans une transaction annulée à la fin :

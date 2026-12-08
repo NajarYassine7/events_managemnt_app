@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/stats_test.php
  * (ou sous Windows : C:\xampp\php\php.exe tests\stats_test.php)

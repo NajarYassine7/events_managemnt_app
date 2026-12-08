@@ -29,7 +29,7 @@ Academic project, ENSA El Jadida. Team of 4, Scrum method, 10-day schedule.
    ```
    composer install
    ```
-   `vendor/` is git-ignored; `composer.json` and `composer.lock` are committed.
+   `vendor/` is git-ignored; `composer.json` and `composer.lock` are committed. Run `composer install` again after a clone or a pull that changes those two files.
 
 If it fails: MySQL not started, database not imported, or `config/database.local.php` missing.
 
@@ -73,7 +73,7 @@ C:\xampp\php\php.exe tests\attendance_test.php
 C:\xampp\php\php.exe tests\stats_test.php
 ```
 
-Expected totals on a fresh seed: venue 17, registration 69, login limiter 4, event 37, attendance 16, stats 27 — **170 OK, 0 FAIL**.
+Expected totals on a fresh seed: venue 17, registration 73, login limiter 4, event 37, attendance 16, stats 27 — **174 OK, 0 FAIL**.
 
 ## Project structure
 
@@ -111,11 +111,5 @@ Sprint 0 (Day 1) design and setup · Sprint 1 (Days 2-3) auth · Sprint 2 (Days 
 - Business rules: a new registration is `pending`; seats taken = `pending` + `confirmed`; a full event puts new registrations on the waiting list (`waitlisted`, ordered by `registered_at`); cancelling or rejecting promotes the first waitlisted registration, inside a transaction.
 - Naming: `venue` / `venue_id`, `max_capacity`, `event_date`, `event_time`, `password_hash`.
 - Registration statuses: `pending`, `confirmed`, `waitlisted`, `cancelled`, `rejected`.
-- Shared functions: `db()`, `current_user()`, `require_login()`, `require_role(array $roles)`, `csrf_token()`, `csrf_check()`, `e()`.
+- Shared functions: `db()`, `current_user()`, `require_login()`, `require_role(array $roles)`, `require_event_manager(int $eventId)`, `csrf_token()`, `csrf_check()`, `e()`.
 - Security baseline: prepared statements only, `password_hash`/`password_verify`, CSRF token on every POST form, escape all output with `e()`, validate on the server, check ownership on every edit/delete.*
-
-## Installer les dépendances PHP
-
-Le dossier `vendor/` n'est pas versionné. Après un clone ou un pull :
-
-    composer install

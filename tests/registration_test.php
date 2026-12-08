@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/registration_test.php
  * Needs a freshly imported seed.sql (schema.sql, then seed.sql).
@@ -10,6 +15,7 @@ declare(strict_types=1);
  */
 require __DIR__ . '/../models/Registration.php';
 require_once __DIR__ . '/../models/Event.php';
+require_once __DIR__ . '/../models/User.php';
 
 function check(string $label, bool $ok): void
 {
@@ -283,5 +289,43 @@ check(
     'canManage: a participant never manages',
     $event1 !== null && Event::canManage($event1, ['id' => 4, 'role' => 'participant']) === false
 );
+
+// ---- admin deletes a participant: the freed seat goes to the oldest waiter ----
+// Temporary event (max 1) and two temporary users: the seed rows are left untouched.
+$deletedUserId = User::create('Temp A', 'temp.a@ensa.test', 'Test1234!');
+$waiterUserId  = User::create('Temp B', 'temp.b@ensa.test', 'Test1234!');
+$deleteEventId = Event::create([
+    'title'        => 'Test suppression de compte',
+    'description'  => '',
+    'event_date'   => date('Y-m-d', strtotime('+30 days')),
+    'event_time'   => '08:00:00',
+    'venue_id'     => 1,
+    'max_capacity' => 1,
+], 2);
+Registration::register($deletedUserId, $deleteEventId);
+Registration::register($waiterUserId, $deleteEventId);
+
+$waiterBefore = Registration::findByUserAndEvent($waiterUserId, $deleteEventId);
+check(
+    'temp event (max 1): the second user is waitlisted',
+    $waiterBefore !== null && $waiterBefore['status'] === 'waitlisted'
+);
+
+User::delete($deletedUserId);   // exactly what an admin does from admin_users.php
+
+$waiterAfter = Registration::findByUserAndEvent($waiterUserId, $deleteEventId);
+check(
+    'deleting a participant deletes their registration',
+    Registration::findByUserAndEvent($deletedUserId, $deleteEventId) === null
+);
+check(
+    'the freed seat promotes the oldest waiter',
+    $waiterAfter !== null && $waiterAfter['status'] === 'pending'
+);
+check('seats taken stay at the capacity (1 / 1)', Registration::seatsTaken($deleteEventId) === 1);
+
+// cleanup: the second user, then the temporary event
+User::delete($waiterUserId);
+Event::delete($deleteEventId);
 
 echo PHP_EOL . 'Done. Re-import sql/seed.sql to be sure the data is back to its original state.' . PHP_EOL;
