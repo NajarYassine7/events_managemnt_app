@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/attendance_test.php
  * Needs a freshly imported seed.sql. Event 4 (past): 3 confirmed, 3 attendance rows (2 present, 1 absent).
