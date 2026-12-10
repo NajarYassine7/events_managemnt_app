@@ -64,6 +64,7 @@ require __DIR__ . '/../includes/header.php';
                                 <a class="btn btn--outline btn--sm" href="event_edit.php?id=<?= (int)$ev['id'] ?>">Modifier</a>
                                 <?php if (Event::canManage($ev, $user)): ?>
                                     <a class="btn btn--outline btn--sm" href="event_registrations.php?event_id=<?= (int)$ev['id'] ?>">Inscriptions</a>
+                                    <a class="btn btn--outline btn--sm" href="event_attendance.php?id=<?= (int)$ev['id'] ?>">Présences</a>
                                 <?php endif; ?>
                                 <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
                                       data-title="<?= e($ev['title']) ?>"

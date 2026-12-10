@@ -154,6 +154,7 @@ small { font-size: .875rem; }
 .nav-link:hover { background: var(--brand-50); color: var(--brand); }
 .nav-link.active { background: var(--brand-50); color: var(--brand); }
 .nav-cta { margin-left: .3rem; }
+.nav-cta-long { display: none; }
 .user-pill-name { max-width: 16ch; overflow: hidden; text-overflow: ellipsis; }
 .nav-actions { display: flex; align-items: center; gap: .4rem; flex-wrap: nowrap; }
 .user-pill {
@@ -482,6 +483,21 @@ th, td { text-align: left; }
 .card table, .card-table { margin: 0; }
 td form { margin: 0; }
 
+/* Feuille de présence : choix Présent / Absent */
+.choice-pills { display: inline-flex; gap: .4rem; flex-wrap: wrap; }
+.choice-pill { position: relative; margin: 0; cursor: pointer; font-weight: 600; }
+.choice-pill input { position: absolute; opacity: 0; pointer-events: none; }
+.choice-pill span {
+    display: inline-flex; align-items: center; min-height: 34px; padding: .3rem .85rem;
+    border: 1.5px solid var(--line-strong); border-radius: 999px; background: var(--surface); color: var(--ink-soft);
+    transition: background-color .18s, border-color .18s, color .18s;
+}
+.choice-pill:hover span { border-color: var(--brand); }
+.choice-pill input:focus-visible + span { box-shadow: var(--focus); }
+.choice-pill--yes input:checked + span { background: var(--success-50); border-color: var(--success); color: #17562f; }
+.choice-pill--no input:checked + span { background: var(--danger-50); border-color: var(--danger); color: #7a1b14; }
+.choice-pill input:disabled + span { opacity: .55; cursor: not-allowed; }
+
 /* Statistiques */
 .stat-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
 .stat-card { display: flex; flex-direction: column; gap: .15rem; }
@@ -553,6 +569,7 @@ dialog.confirm-dialog .btn-row { justify-content: flex-end; margin-bottom: 0; }
     .nav-menu { flex-direction: column; align-items: stretch; }
     .nav-link { padding: .7rem .8rem; }
     .nav-cta { margin: .4rem 0 0; }
+    .nav-cta-long { display: inline; }
     .nav-actions { justify-content: flex-start; }
     .hero-container { grid-template-columns: 1fr; gap: 2rem; }
     .hero-mosaic { height: 320px; max-width: 620px; }

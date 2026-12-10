@@ -15,20 +15,13 @@ require_once __DIR__ . '/../models/Event.php';
 require_once __DIR__ . '/../models/Attendance.php';
 
 require_login();
-$user = current_user();
 
 $eventId = filter_var($_GET['id'] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
 if ($eventId === false || $eventId === null) {
     render_error(404, "Cet évènement n'existe pas.");
 }
 
-$event = Event::findById($eventId);
-if ($event === null) {
-    render_error(404, "Cet évènement n'existe pas.");
-}
-if (!Event::canManage($event, $user)) {
-    render_error(403, "Vous ne gérez pas cet évènement.");
-}
+$event = require_event_manager($eventId);   // 404 / 403 comme les autres pages de gestion
 
 if (!is_file(__DIR__ . '/../vendor/autoload.php')) {
     render_error(500, "Le module PDF n'est pas installé. Lancez « composer install » à la racine du projet.");

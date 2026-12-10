@@ -8,6 +8,7 @@ $roleLabels = [
     'participant' => 'Participant',
 ];
 ?>
+
 <!DOCTYPE html>
 <html lang="fr">
 
@@ -55,11 +56,12 @@ $roleLabels = [
 
                     <?php if ($navUser): ?>
                         <a class="nav-link <?= $currentPage === 'my_registrations.php' ? 'active' : '' ?>" href="my_registrations.php">Mes inscriptions</a>
+                        <a class="nav-link <?= $currentPage === 'my_attendance.php' ? 'active' : '' ?>" href="my_attendance.php">Mon historique</a>
                     <?php endif; ?>
 
                     <?php if ($navUser && in_array($navUser['role'], ['organizer', 'admin'], true)): ?>
-                        <a class="nav-link <?= $currentPage === 'my_events.php' ? 'active' : '' ?>" href="my_events.php">Mes évènements</a>
-                        <a class="btn btn--primary btn--sm nav-cta" href="event_create.php">+ Créer un évènement</a>
+                        <a class="nav-link <?= in_array($currentPage, ['my_events.php', 'event_attendance.php', 'event_registrations.php'], true) ? 'active' : '' ?>" href="my_events.php">Mes évènements</a>
+                        <a class="btn btn--primary btn--sm nav-cta" href="event_create.php" aria-label="Créer un évènement">+ Créer<span class="nav-cta-long"> un évènement</span></a>
                     <?php endif; ?>
 
                     <?php if ($navUser && $navUser['role'] === 'admin'): ?>
@@ -103,4 +105,4 @@ $roleLabels = [
                     </div>
                 <?php endforeach; ?>
             </div>
-        <?php endif; ?>
+        <?php endif; ?>

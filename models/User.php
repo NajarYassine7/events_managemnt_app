@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/../includes/db.php';
+require_once __DIR__ . '/Registration.php';
 
 class User
 {
@@ -137,10 +138,36 @@ public static function search(string $q = '', string $role = ''): array
         self::changeRole($id, $role);
     }
 
-    /** Supprime un compte utilisateur */
+    /**
+     * Supprime un compte utilisateur.
+     *
+     * Les inscriptions partent en cascade (FK ON DELETE CASCADE), ce qui libère des places.
+     * Pour chaque événement où l'utilisateur occupait une place (pending/confirmed), la
+     * liste d'attente est relancée APRÈS la suppression : la suppression est alors déjà
+     * validée, donc promoteNext() ouvre sa propre transaction et verrouille la ligne de
+     * l'événement en premier (même ordre que partout ailleurs, pas d'interblocage).
+     *
+     * À appeler SANS transaction ouverte : promoteNext() doit démarrer la sienne après
+     * que la suppression a été validée. Dans une transaction déjà ouverte, celle-ci tient
+     * les verrous des lignes d'inscription supprimées et promoteNext() les rejoindrait
+     * avant de verrouiller l'événement (ordre inverse des autres transactions).
+     */
     public static function delete(int $id): void
     {
+        // Événements où cet utilisateur occupe une place à cet instant.
+        $stmt = db()->prepare(
+            "SELECT DISTINCT event_id FROM registrations
+             WHERE user_id = ? AND status IN ('pending', 'confirmed')"
+        );
+        $stmt->execute([$id]);
+        $eventIds = array_map('intval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+
         $stmt = db()->prepare('DELETE FROM users WHERE id = ?');
         $stmt->execute([$id]);
+
+        // Suppression validée (aucune transaction ouverte) : on peut promouvoir.
+        foreach ($eventIds as $eventId) {
+            Registration::promoteNext($eventId);
+        }
     }
 }

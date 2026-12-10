@@ -80,4 +80,4 @@ if ($rbUser !== null && isset($event['id'])):
             <?php endif; ?>
         <?php endif; ?>
     </section>
-<?php endif; ?>
+<?php endif; ?>

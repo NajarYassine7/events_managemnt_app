@@ -2,6 +2,11 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/pdf_test.php
  * Writes tests/out_attendance.pdf and tests/out_attendance_long.pdf: open them and check

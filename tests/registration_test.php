@@ -2,18 +2,40 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/registration_test.php
  * Needs a freshly imported seed.sql (schema.sql, then seed.sql).
- * Assumes the seed dates: events 1-3 in the future (event 2 is on 2026-12-05), event 4 in the past.
+ * The seed dates are relative to the import day: events 1-3 are in the future, event 4 is past.
  * The script restores what it changes; re-import seed.sql afterwards anyway.
  */
 require __DIR__ . '/../models/Registration.php';
 require_once __DIR__ . '/../models/Event.php';
+require_once __DIR__ . '/../models/User.php';
 
 function check(string $label, bool $ok): void
 {
     echo ($ok ? 'OK   ' : 'FAIL ') . $label . PHP_EOL;
+}
+
+// registered_at of the freshly imported seed, captured before any change,
+// so the restores below never hard-code a date.
+$seedRegisteredAt = [];
+foreach (db()->query('SELECT id, registered_at FROM registrations')->fetchAll() as $seedRow) {
+    $seedRegisteredAt[(int)$seedRow['id']] = $seedRow['registered_at'];
+}
+
+/** Puts a seed registration back to its original status and registered_at. */
+function restore_registration(int $id, string $status): void
+{
+    global $seedRegisteredAt;
+
+    db()->prepare('UPDATE registrations SET status = ?, registered_at = ? WHERE id = ?')
+        ->execute([$status, $seedRegisteredAt[$id], $id]);
 }
 
 // ---- seat counting -------------------------------------------------------
@@ -31,7 +53,13 @@ check('findByUserAndEvent returns null when none',        Registration::findByUs
 
 $list = Registration::findByUser(4);
 check('findByUser(4) returns 4 rows',                     count($list) === 4);
-check('findByUser lists the newest event first',          count($list) > 0 && (int)$list[0]['event_id'] === 3);
+$eventDates = array_column($list, 'event_date');
+$datesDesc  = $eventDates;
+rsort($datesDesc);
+check(
+    'findByUser lists the newest event first',
+    $eventDates !== [] && $eventDates === $datesDesc
+);
 check('past event is flagged is_past',                    count($list) === 4 && (int)$list[3]['is_past'] === 1);
 
 // ---- refusals ------------------------------------------------------------
@@ -78,7 +106,7 @@ check(
     'cancelled user can register again, same row reused',
     $res['ok'] && $row !== null && (int)$row['id'] === 11 && $row['status'] === 'pending'
 );
-db()->exec("UPDATE registrations SET status = 'cancelled', registered_at = '2026-11-21 11:20:00' WHERE id = 11");
+restore_registration(11, 'cancelled');
 
 // ---- cancellation --------------------------------------------------------
 $res = Registration::cancel(4, 14);     // registration 14 belongs to user 6
@@ -100,7 +128,7 @@ $res = Registration::cancel(4, 9);      // pending, event 3
 $after = Registration::findById(9);
 check('owner can cancel a pending registration',          $res['ok'] && $after !== null && $after['status'] === 'cancelled');
 check('cancelling frees the seat (event 3: 1 -> 0)',      Registration::seatsTaken(3) === 0);
-db()->exec("UPDATE registrations SET status = 'pending' WHERE id = 9");   // restore the seed
+restore_registration(9, 'pending');   // restore the seed
 
 // ---- waiting list: positions, promotion, no queue jumping -----------------
 check('waitlistPosition(7) = 1', Registration::waitlistPosition(7) === 1);
@@ -115,11 +143,11 @@ $r7 = Registration::findById(7);
 $r8 = Registration::findById(8);
 check('owner can cancel a confirmed registration',        $res['ok']);
 check('oldest waiter (7) is promoted to pending',         $r7 !== null && $r7['status'] === 'pending');
-check('promotion keeps the original registered_at',       $r7 !== null && $r7['registered_at'] === '2026-11-20 09:20:00');
+check('promotion keeps the original registered_at',       $r7 !== null && $r7['registered_at'] === $seedRegisteredAt[7]);
 check('next waiter (8) is now position 1',                Registration::waitlistPosition(8) === 1);
 check('seats taken stay at 3 after a promotion',          Registration::seatsTaken(2) === 3);
-db()->exec("UPDATE registrations SET status = 'confirmed' WHERE id = 4");                              // restore
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+restore_registration(4, 'confirmed');                                                                // restore
+restore_registration(7, 'waitlisted');
 
 // cancelling a waitlisted registration frees no seat: nobody is promoted
 $res = Registration::cancel(8, 8);      // row 8: user 8, waitlisted
@@ -127,7 +155,7 @@ $r8 = Registration::findById(8);
 check('owner can cancel a waitlisted registration',       $res['ok'] && $r8 !== null && $r8['status'] === 'cancelled');
 check('cancelling a waiter promotes nobody',              (Registration::findById(7)['status'] ?? null) === 'waitlisted');
 check('no seat was freed (still 3)',                      Registration::seatsTaken(2) === 3);
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+restore_registration(8, 'waitlisted');
 
 // a free seat does not let a newcomer jump the queue while someone waits
 db()->exec("UPDATE registrations SET status = 'waitlisted' WHERE id = 11");   // event 3: 1 seat taken, 1 waiter
@@ -144,7 +172,7 @@ check(
 if ($jump !== null) {
     db()->prepare('DELETE FROM registrations WHERE id = ?')->execute([(int)$jump['id']]);
 }
-db()->exec("UPDATE registrations SET status = 'cancelled', registered_at = '2026-11-21 11:20:00' WHERE id = 11");
+restore_registration(11, 'cancelled');
 
 // a capacity increase frees two seats: a standalone promoteNext() promotes two people
 db()->exec('UPDATE events SET max_capacity = 5 WHERE id = 2');
@@ -159,8 +187,8 @@ check(
 check('event 2 is full again (5 / 5)',                    Registration::seatsTaken(2) === 5);
 check('a second promoteNext() call promotes nobody',      Registration::promoteNext(2) === []);
 db()->exec('UPDATE events SET max_capacity = 3 WHERE id = 2');                                         // restore
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+restore_registration(7, 'waitlisted');
+restore_registration(8, 'waitlisted');
 
 // ---- registration management: findByEvent, confirm, reject -----------------
 $rows = Registration::findByEvent(2);
@@ -211,8 +239,8 @@ check('reject turns a pending registration into rejected',   $res['ok'] && $r6 !
 check('rejecting a pending registration promotes the oldest waiter',
     $r7 !== null && $r7['status'] === 'pending');
 check('seats taken stay at 3 after that promotion',          Registration::seatsTaken(2) === 3);
-db()->exec("UPDATE registrations SET status = 'pending' WHERE id = 6");                               // restore
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+restore_registration(6, 'pending');                                                                  // restore
+restore_registration(7, 'waitlisted');
 
 // reject a confirmed row: same promotion
 $res = Registration::reject(4);         // confirmed, event 2
@@ -220,8 +248,8 @@ check(
     'rejecting a confirmed registration promotes the oldest waiter',
     $res['ok'] && (Registration::findById(7)['status'] ?? null) === 'pending'
 );
-db()->exec("UPDATE registrations SET status = 'confirmed' WHERE id = 4");                             // restore
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:20:00' WHERE id = 7");
+restore_registration(4, 'confirmed');                                                                // restore
+restore_registration(7, 'waitlisted');
 
 // reject a waitlisted row: nobody is promoted
 $res = Registration::reject(8);         // waitlisted, event 2
@@ -231,7 +259,7 @@ check(
         && (Registration::findById(7)['status'] ?? null) === 'waitlisted'
 );
 check('no seat was freed by rejecting a waiter',             Registration::seatsTaken(2) === 3);
-db()->exec("UPDATE registrations SET status = 'waitlisted', registered_at = '2026-11-20 09:30:00' WHERE id = 8");
+restore_registration(8, 'waitlisted');
 
 $res = Registration::reject(11);        // cancelled
 check('reject refuses a cancelled registration (409)',       !$res['ok'] && $res['code'] === 409);
@@ -261,5 +289,43 @@ check(
     'canManage: a participant never manages',
     $event1 !== null && Event::canManage($event1, ['id' => 4, 'role' => 'participant']) === false
 );
+
+// ---- admin deletes a participant: the freed seat goes to the oldest waiter ----
+// Temporary event (max 1) and two temporary users: the seed rows are left untouched.
+$deletedUserId = User::create('Temp A', 'temp.a@ensa.test', 'Test1234!');
+$waiterUserId  = User::create('Temp B', 'temp.b@ensa.test', 'Test1234!');
+$deleteEventId = Event::create([
+    'title'        => 'Test suppression de compte',
+    'description'  => '',
+    'event_date'   => date('Y-m-d', strtotime('+30 days')),
+    'event_time'   => '08:00:00',
+    'venue_id'     => 1,
+    'max_capacity' => 1,
+], 2);
+Registration::register($deletedUserId, $deleteEventId);
+Registration::register($waiterUserId, $deleteEventId);
+
+$waiterBefore = Registration::findByUserAndEvent($waiterUserId, $deleteEventId);
+check(
+    'temp event (max 1): the second user is waitlisted',
+    $waiterBefore !== null && $waiterBefore['status'] === 'waitlisted'
+);
+
+User::delete($deletedUserId);   // exactly what an admin does from admin_users.php
+
+$waiterAfter = Registration::findByUserAndEvent($waiterUserId, $deleteEventId);
+check(
+    'deleting a participant deletes their registration',
+    Registration::findByUserAndEvent($deletedUserId, $deleteEventId) === null
+);
+check(
+    'the freed seat promotes the oldest waiter',
+    $waiterAfter !== null && $waiterAfter['status'] === 'pending'
+);
+check('seats taken stay at the capacity (1 / 1)', Registration::seatsTaken($deleteEventId) === 1);
+
+// cleanup: the second user, then the temporary event
+User::delete($waiterUserId);
+Event::delete($deleteEventId);
 
 echo PHP_EOL . 'Done. Re-import sql/seed.sql to be sure the data is back to its original state.' . PHP_EOL;

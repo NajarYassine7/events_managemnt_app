@@ -2,11 +2,16 @@
 
 declare(strict_types=1);
 
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('CLI only');
+}
+
 /**
  * Run with:  /mnt/c/xampp/php/php.exe tests/stats_test.php
  * (ou sous Windows : C:\xampp\php\php.exe tests\stats_test.php)
  * Needs a freshly imported seed.sql (schema.sql, then seed.sql).
- * Assumes the seed dates: events 1-3 in the future (the earliest is 2026-12-05), event 4 in the past.
+ * Assumes the seed dates: events 1-3 in the future, event 4 in the past (relative to the import day).
  * Read-only: this script changes nothing in the database.
  */
 require __DIR__ . '/../models/Stats.php';
@@ -77,9 +82,12 @@ check('by month: format YYYY-MM',
     count(array_filter($months, fn($x) => preg_match('/^\d{4}-\d{2}$/', $x) === 1)) === count($months));
 check('by month: sorted oldest first, no duplicate', $months === $sortedMonths && $months === array_values(array_unique($months)));
 
-// Valeurs du seed : 14 inscriptions, toutes importées le même mois.
-// On ne teste pas un mois précis ('2026-11') : registered_at vaut CURRENT_TIMESTAMP
-// par défaut, donc le mois change selon la date d'import du seed.
+// Valeurs du seed : 14 inscriptions, réparties sur les jours qui précèdent l'import.
+// Le nombre de mois couverts dépend donc de la date d'import : on le calcule en SQL
+// au lieu de supposer que tout tombe dans un seul mois.
+$expectedMonths = (int)db()->query(
+    "SELECT COUNT(DISTINCT DATE_FORMAT(registered_at, '%Y-%m')) FROM registrations"
+)->fetchColumn();
 check('by month: seed total = 14',                   array_sum(array_column($m, 'total')) === 14);
-check('by month: seed imported in a single month',   count($m) === 1);
+check('by month: every registration month is listed', count($m) === $expectedMonths);
 echo PHP_EOL . 'Done.' . PHP_EOL;

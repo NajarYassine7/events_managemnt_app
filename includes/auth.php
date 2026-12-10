@@ -80,3 +80,33 @@ function require_role(array $roles): void
         render_error(403, "Vous n'avez pas le droit d'accéder à cette page.");
     }
 }
+
+/**
+ * Guards a page that manages ONE event (registrations, attendance, attendance PDF...).
+ *
+ * Usage (top of the page, before any output):
+ *     $event = require_event_manager($eventId);
+ *     // $event is the row returned by Event::findById()
+ *
+ * - anonymous visitor: redirected to login.php (require_login)
+ * - unknown event id: 404
+ * - logged-in user who is neither an admin nor the organizer who owns the event: 403
+ *
+ * The permission rule itself stays in Event::canManage() (admin, or the organizer
+ * whose id is the event's organizer_id); do not duplicate it here.
+ */
+function require_event_manager(int $eventId): array
+{
+    require_once __DIR__ . '/../models/Event.php';
+
+    require_login();
+
+    $event = Event::findById($eventId);
+    if ($event === null) {
+        render_error(404, "Cet événement n'existe pas.");
+    }
+    if (!Event::canManage($event, current_user())) {
+        render_error(403, "Vous n'avez pas le droit d'accéder à cette page.");
+    }
+    return $event;
+}

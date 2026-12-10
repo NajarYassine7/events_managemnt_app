@@ -6,7 +6,6 @@ require_once __DIR__ . '/../models/Event.php';
 require_once __DIR__ . '/../models/Registration.php';
 
 require_login();
-$user = current_user();
 
 // POST: confirm or reject ONE registration. The event is derived from the registration
 // itself, never from a client-sent event_id (no IDOR with a forged event id).
@@ -19,13 +18,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         render_error(404, 'Inscription introuvable.');
     }
 
-    $event = Event::findById((int)$registration['event_id']);
-    if ($event === null) {
-        render_error(404, "Cet événement n'existe pas.");
-    }
-    if (!Event::canManage($event, $user)) {
-        render_error(403, "Vous ne gérez pas les inscriptions de cet événement.");
-    }
+    $event = require_event_manager((int)$registration['event_id']);
 
     $action = (string)($_POST['action'] ?? '');
     if ($action === 'confirm') {
@@ -48,13 +41,7 @@ $eventId = filter_var($_GET['event_id'] ?? null, FILTER_VALIDATE_INT);
 if ($eventId === false) {
     render_error(404, "Cet événement n'existe pas.");
 }
-$event = Event::findById($eventId);
-if ($event === null) {
-    render_error(404, "Cet événement n'existe pas.");
-}
-if (!Event::canManage($event, $user)) {
-    render_error(403, "Vous ne gérez pas les inscriptions de cet événement.");
-}
+$event = require_event_manager($eventId);
 
 $registrations = Registration::findByEvent($eventId);
 $seatsTaken    = Registration::seatsTaken($eventId);
@@ -92,10 +79,7 @@ require __DIR__ . '/../includes/header.php';
     </p>
 
     <div class="btn-row">
-        <a class="btn btn--outline" href="event_attendance_pdf.php?id=<?= (int)$event['id'] ?>">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
-            Télécharger la liste PDF
-        </a>
+        <a class="btn btn--outline" href="event_attendance.php?id=<?= (int)$event['id'] ?>">Feuille de présence</a>
     </div>
 
     <?php if ($isPast): ?>
