@@ -25,6 +25,8 @@ if (!Event::canManage($event, current_user())) {
 $registrations = Event::registrationCount((int)$event['id']);
 
 Event::delete((int)$event['id']);
+// La photo n'a plus d'utilité une fois l'évènement supprimé : on libère le disque.
+delete_event_image($event['cover_image'] ?? null);
 
 $message = 'Événement supprimé.';
 if ($registrations > 0) {

@@ -50,6 +50,7 @@ CREATE TABLE events (
   id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
   title        VARCHAR(200) NOT NULL,
   description  TEXT NULL,
+  cover_image  VARCHAR(255) NULL DEFAULT NULL,
   event_date   DATE NOT NULL,
   event_time   TIME NOT NULL,
   venue_id     INT UNSIGNED NOT NULL,
@@ -117,4 +118,4 @@ CREATE TABLE login_attempts (
   attempted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_login_attempts_lookup (email, ip, attempted_at)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

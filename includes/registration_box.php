@@ -47,7 +47,7 @@ if ($rbUser !== null && isset($event['id'])):
                     <input type="hidden" name="action" value="cancel">
                     <input type="hidden" name="registration_id" value="<?= (int)$rbReg['id'] ?>">
                     <input type="hidden" name="return" value="event">
-                    <button type="submit" class="btn-danger-outline">Annuler mon inscription</button>
+                    <button type="submit" class="btn btn--danger-outline">Annuler mon inscription</button>
                 </form>
             <?php endif; ?>
 
@@ -68,16 +68,16 @@ if ($rbUser !== null && isset($event['id'])):
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="register">
                     <input type="hidden" name="event_id" value="<?= $rbEventId ?>">
-                    <button type="submit" class="btn-nav-primary">Rejoindre la liste d'attente</button>
+                    <button type="submit" class="btn btn--primary">Rejoindre la liste d'attente</button>
                 </form>
             <?php else: ?>
                 <form method="post" action="event_register.php">
                     <?= csrf_field() ?>
                     <input type="hidden" name="action" value="register">
                     <input type="hidden" name="event_id" value="<?= $rbEventId ?>">
-                    <button type="submit" class="btn-nav-primary">S'inscrire</button>
+                    <button type="submit" class="btn btn--primary">S'inscrire</button>
                 </form>
             <?php endif; ?>
         <?php endif; ?>
     </section>
-<?php endif; ?>
+<?php endif; ?>

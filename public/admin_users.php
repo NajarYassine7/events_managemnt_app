@@ -62,11 +62,12 @@ require __DIR__ . '/../includes/header.php';
                 <option value="<?= $r ?>" <?= $roleFilter === $r ? 'selected' : '' ?>><?= $r ?></option>
             <?php endforeach; ?>
         </select>
-        <button type="submit" class="primary">Filtrer</button>
-        <a href="admin_users.php" class="filter-reset">Réinitialiser</a>
+        <button type="submit" class="btn btn--primary">Filtrer</button>
+        <a href="admin_users.php" class="btn btn--ghost">Réinitialiser</a>
     </form>
 
-    <table>
+    <div class="table-wrap card">
+    <table class="data-table">
         <thead>
             <tr>
                 <th>Nom</th>
@@ -84,10 +85,10 @@ require __DIR__ . '/../includes/header.php';
 
             <?php foreach ($users as $u): ?>
                 <tr>
-                    <td><?= e($u['name']) ?></td>
-                    <td><?= e($u['email']) ?></td>
-                    <td><?= e($u['role']) ?></td>
-                    <td>
+                    <td data-label="Nom"><?= e($u['name']) ?></td>
+                    <td data-label="E-mail"><?= e($u['email']) ?></td>
+                    <td data-label="Rôle"><span class="role-badge role-<?= e($u['role']) ?>"><?= e($u['role']) ?></span></td>
+                    <td class="cell-actions" data-label="Actions">
                         <?php if ((int)$u['id'] === (int)$me['id']): ?>
                             <em>(vous)</em>
                         <?php else: ?>
@@ -101,7 +102,7 @@ require __DIR__ . '/../includes/header.php';
                                             <option value="<?= $r ?>" <?= $u['role'] === $r ? 'selected' : '' ?>><?= $r ?></option>
                                         <?php endforeach; ?>
                                     </select>
-                                    <button type="submit" class="btn-action">Changer</button>
+                                    <button type="submit" class="btn btn--secondary btn--sm">Changer</button>
                                 </form>
 
                                 <form method="post" class="inline"
@@ -109,7 +110,7 @@ require __DIR__ . '/../includes/header.php';
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="delete">
                                     <input type="hidden" name="user_id" value="<?= (int)$u['id'] ?>">
-                                    <button type="submit" class="btn-danger">Supprimer</button>
+                                    <button type="submit" class="btn btn--danger btn--sm">Supprimer</button>
                                 </form>
                             </div>
                         <?php endif; ?>
@@ -118,5 +119,6 @@ require __DIR__ . '/../includes/header.php';
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 </main>
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

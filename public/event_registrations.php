@@ -91,6 +91,13 @@ require __DIR__ . '/../includes/header.php';
         — <strong>Liste d'attente :</strong> <?= $waitlistCount ?>
     </p>
 
+    <div class="btn-row">
+        <a class="btn btn--outline" href="event_attendance_pdf.php?id=<?= (int)$event['id'] ?>">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Télécharger la liste PDF
+        </a>
+    </div>
+
     <?php if ($isPast): ?>
         <p>Cet événement est passé : la page est en lecture seule.</p>
     <?php endif; ?>
@@ -98,7 +105,8 @@ require __DIR__ . '/../includes/header.php';
     <?php if ($registrations === []): ?>
         <p>Aucune inscription pour le moment.</p>
     <?php else: ?>
-        <table>
+        <div class="table-wrap card">
+        <table class="data-table">
             <thead>
                 <tr>
                     <th>Participant</th>
@@ -112,24 +120,25 @@ require __DIR__ . '/../includes/header.php';
             <tbody>
                 <?php foreach ($registrations as $r): ?>
                     <tr>
-                        <td><?= e($r['user_name']) ?></td>
-                        <td><?= e($r['user_email']) ?></td>
-                        <td><?= e(er_format_datetime((string)$r['registered_at'])) ?></td>
-                        <td>
+                        <td data-label="Participant"><?= e($r['user_name']) ?></td>
+                        <td data-label="E-mail"><?= e($r['user_email']) ?></td>
+                        <td data-label="Inscrit le"><?= e(er_format_datetime((string)$r['registered_at'])) ?></td>
+                        <td data-label="Statut">
                             <span class="badge badge-<?= e($r['status']) ?>">
                                 <?= e(Registration::statusLabel($r['status'])) ?>
                             </span>
                         </td>
-                        <td>
+                        <td data-label="Position">
                             <?= $r['waitlist_position'] !== null ? (int)$r['waitlist_position'] : '—' ?>
                         </td>
-                        <td>
+                        <td class="cell-actions">
+                            <div class="row-actions">
                             <?php if (!$isPast && $r['status'] === 'pending'): ?>
                                 <form method="post" class="inline">
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="confirm">
                                     <input type="hidden" name="registration_id" value="<?= (int)$r['id'] ?>">
-                                    <button type="submit" class="primary">Confirmer</button>
+                                    <button type="submit" class="btn btn--primary btn--sm">Confirmer</button>
                                 </form>
                             <?php endif; ?>
 
@@ -139,16 +148,18 @@ require __DIR__ . '/../includes/header.php';
                                     <?= csrf_field() ?>
                                     <input type="hidden" name="action" value="reject">
                                     <input type="hidden" name="registration_id" value="<?= (int)$r['id'] ?>">
-                                    <button type="submit" class="btn-danger">Refuser</button>
+                                    <button type="submit" class="btn btn--danger-outline btn--sm">Refuser</button>
                                 </form>
                             <?php endif; ?>
+                            </div>
                         </td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
         </table>
+        </div>
     <?php endif; ?>
 
-    <p><a href="my_events.php">Retour à mes évènements</a></p>
+    <p><a class="btn btn--ghost" href="my_events.php">← Retour à mes évènements</a></p>
 </main>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -10,8 +10,8 @@
     <h2>Supprimer cet événement ?</h2>
     <p id="confirm-dialog-text">Cette action est définitive.</p>
     <div class="btn-row">
-        <button type="button" id="confirm-cancel" class="btn-nav-outline">Annuler</button>
-        <button type="button" id="confirm-ok" class="btn-danger">Supprimer</button>
+        <button type="button" id="confirm-cancel" class="btn btn--outline">Annuler</button>
+        <button type="button" id="confirm-ok" class="btn btn--danger">Supprimer</button>
     </div>
 </dialog>
 
@@ -46,4 +46,4 @@
         if (pending) { pending.submit(); }  // envoi réel (POST + jeton CSRF)
     });
 })();
-</script>
+</script>

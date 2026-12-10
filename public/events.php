@@ -32,88 +32,89 @@ $venues = Venue::findAll();
 // Paramètres à conserver dans les liens (filtres non vides)
 $filterQuery = array_filter($filters, fn(string $v): bool => $v !== '');
 $baseQuery   = $showPast ? $filterQuery + ['view' => 'past'] : $filterQuery;
+$upcomingUrl = 'events.php' . ($filterQuery === [] ? '' : '?' . http_build_query($filterQuery));
+$pastUrl     = 'events.php?' . http_build_query($filterQuery + ['view' => 'past']);
 
 $pageTitle = 'Événements';
 require __DIR__ . '/../includes/header.php';
 ?>
 <main class="container">
-    <h1><?= $showPast ? 'Événements passés' : 'Événements à venir' ?></h1>
-
-    <?php if (in_array(current_user()['role'], ['organizer', 'admin'], true)): ?>
-        <div class="btn-row">
-            <a class="btn-nav-primary" href="event_create.php">+ Créer un événement</a>
+    <header class="page-header">
+        <div>
+            <h1><?= $showPast ? 'Événements passés' : 'Événements à venir' ?></h1>
+            <p class="page-lead"><?= $total ?> évènement<?= $total > 1 ? 's' : '' ?> <?= $showPast ? 'passé' . ($total > 1 ? 's' : '') : 'à découvrir' ?></p>
         </div>
-    <?php endif; ?>
+        <?php if (in_array(current_user()['role'], ['organizer', 'admin'], true)): ?>
+            <a class="btn btn--primary" href="event_create.php">+ Créer un évènement</a>
+        <?php endif; ?>
+    </header>
 
-    <form method="get" class="card">
+    <nav class="segmented" aria-label="Période des évènements">
+        <a class="segmented-item<?= $showPast ? '' : ' is-active' ?>" href="<?= e($upcomingUrl) ?>"<?= $showPast ? '' : ' aria-current="page"' ?>>À venir</a>
+        <a class="segmented-item<?= $showPast ? ' is-active' : '' ?>" href="<?= e($pastUrl) ?>"<?= $showPast ? ' aria-current="page"' : '' ?>>Passés</a>
+    </nav>
+
+    <form method="get" class="card filter-bar" role="search">
         <?php if ($showPast): ?>
             <input type="hidden" name="view" value="past">
         <?php endif; ?>
 
-        <label for="q">Mot-clé</label>
-        <input id="q" name="q" value="<?= e($filters['q']) ?>">
+        <div class="form-group filter-keyword">
+            <label for="q">Mot-clé</label>
+            <input id="q" name="q" type="search" value="<?= e($filters['q']) ?>" placeholder="Titre ou description">
+        </div>
 
-        <label for="from">Du</label>
-        <input id="from" name="from" type="date" value="<?= e($filters['from']) ?>">
+        <div class="form-group">
+            <label for="from">Du</label>
+            <input id="from" name="from" type="date" value="<?= e($filters['from']) ?>">
+        </div>
 
-        <label for="to">Au</label>
-        <input id="to" name="to" type="date" value="<?= e($filters['to']) ?>">
+        <div class="form-group">
+            <label for="to">Au</label>
+            <input id="to" name="to" type="date" value="<?= e($filters['to']) ?>">
+        </div>
 
-        <label for="venue_id">Lieu</label>
-        <select id="venue_id" name="venue_id">
-            <option value="">Tous les lieux</option>
-            <?php foreach ($venues as $v): ?>
-                <option value="<?= (int)$v['id'] ?>" <?= (string)$v['id'] === $filters['venue_id'] ? 'selected' : '' ?>>
-                    <?= e($v['name']) ?>
-                </option>
-            <?php endforeach; ?>
-        </select>
+        <div class="form-group">
+            <label for="venue_id">Lieu</label>
+            <select id="venue_id" name="venue_id">
+                <option value="">Tous les lieux</option>
+                <?php foreach ($venues as $v): ?>
+                    <option value="<?= (int)$v['id'] ?>" <?= (string)$v['id'] === $filters['venue_id'] ? 'selected' : '' ?>>
+                        <?= e($v['name']) ?>
+                    </option>
+                <?php endforeach; ?>
+            </select>
+        </div>
 
-        <div class="btn-row">
-            <button class="btn-nav-primary" type="submit">Filtrer</button>
-            <a class="btn-nav-outline" href="<?= $showPast ? 'events.php?view=past' : 'events.php' ?>">Réinitialiser</a>
+        <div class="filter-actions">
+            <button class="btn btn--primary" type="submit">Filtrer</button>
+            <a class="btn btn--ghost" href="<?= e($showPast ? 'events.php?view=past' : 'events.php') ?>">Réinitialiser</a>
         </div>
     </form>
 
-    <p>
-        <?php if ($showPast): ?>
-            <a href="<?= e('events.php' . ($filterQuery === [] ? '' : '?' . http_build_query($filterQuery))) ?>">← Voir les événements à venir</a>
-        <?php else: ?>
-            <a href="<?= e('events.php?' . http_build_query($filterQuery + ['view' => 'past'])) ?>">Voir les passés</a>
-        <?php endif; ?>
-    </p>
-
     <?php if ($events === []): ?>
-        <p>Aucun événement ne correspond.</p>
+        <div class="empty-state card">
+            <h2>Aucun évènement ne correspond</h2>
+            <p>Essayez d'élargir les dates ou de modifier le mot-clé.</p>
+            <a class="btn btn--outline" href="<?= e($showPast ? 'events.php?view=past' : 'events.php') ?>">Voir tous les évènements</a>
+        </div>
     <?php else: ?>
-        <table>
-            <thead>
-                <tr><th>Titre</th><th>Date</th><th>Heure</th><th>Lieu</th><th>Places</th><th></th></tr>
-            </thead>
-            <tbody>
-            <?php foreach ($events as $ev): ?>
-                <tr>
-                    <td><?= e($ev['title']) ?></td>
-                    <td><?= e($ev['event_date']) ?></td>
-                    <td><?= e(substr((string)$ev['event_time'], 0, 5)) ?></td>
-                    <td><?= e($ev['venue_name']) ?></td>
-                    <td><?= (int)$ev['max_capacity'] ?></td>
-                    <td><a href="event.php?id=<?= (int)$ev['id'] ?>">Détails</a></td>
-                </tr>
+        <div class="event-grid">
+            <?php foreach ($events as $i => $ev): ?>
+                <?php render_event_card($ev, $i); ?>
             <?php endforeach; ?>
-            </tbody>
-        </table>
+        </div>
 
         <?php if ($pages > 1): ?>
-            <div class="btn-row">
+            <nav class="pagination" aria-label="Pages">
                 <?php if ($page > 1): ?>
-                    <a class="btn-nav-outline" href="<?= e('events.php?' . http_build_query($baseQuery + ['page' => $page - 1])) ?>">← Précédent</a>
+                    <a class="btn btn--outline" href="<?= e('events.php?' . http_build_query($baseQuery + ['page' => $page - 1])) ?>">← Précédent</a>
                 <?php endif; ?>
-                <span>Page <?= $page ?> sur <?= $pages ?> (<?= $total ?> événements)</span>
+                <span class="pagination-status">Page <?= $page ?> sur <?= $pages ?></span>
                 <?php if ($page < $pages): ?>
-                    <a class="btn-nav-outline" href="<?= e('events.php?' . http_build_query($baseQuery + ['page' => $page + 1])) ?>">Suivant →</a>
+                    <a class="btn btn--outline" href="<?= e('events.php?' . http_build_query($baseQuery + ['page' => $page + 1])) ?>">Suivant →</a>
                 <?php endif; ?>
-            </div>
+            </nav>
         <?php endif; ?>
     <?php endif; ?>
 </main>

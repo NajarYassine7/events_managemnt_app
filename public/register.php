@@ -158,7 +158,7 @@ require __DIR__ . '/../includes/header.php';
             <?php endif; ?>
         </div>
 
-        <button class="primary" type="submit">Créer mon compte</button>
+        <button class="btn btn--primary" type="submit">Créer mon compte</button>
     </form>
 
     <p class="auth-footer">
@@ -217,4 +217,4 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>

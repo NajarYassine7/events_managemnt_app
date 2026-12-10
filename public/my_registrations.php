@@ -27,7 +27,7 @@ require __DIR__ . '/../includes/header.php';
     <?php if ($registrations === []): ?>
         <div class="card">
             <p>Vous n'avez aucune inscription pour le moment.</p>
-            <p><a href="events.php">Voir les événements</a></p>
+            <p><a class="btn btn--primary" href="events.php">Voir les événements</a></p>
         </div>
     <?php else: ?>
         <table>
@@ -67,7 +67,7 @@ require __DIR__ . '/../includes/header.php';
                                     <input type="hidden" name="action" value="cancel">
                                     <input type="hidden" name="registration_id" value="<?= (int)$r['id'] ?>">
                                     <input type="hidden" name="return" value="list">
-                                    <button type="submit">Annuler</button>
+                                    <button type="submit" class="btn btn--danger-outline btn--sm">Annuler</button>
                                 </form>
                             <?php endif; ?>
                         </td>
@@ -77,4 +77,4 @@ require __DIR__ . '/../includes/header.php';
         </table>
     <?php endif; ?>
 </main>
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
