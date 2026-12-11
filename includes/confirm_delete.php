@@ -46,4 +46,4 @@
         if (pending) { pending.submit(); }  // envoi réel (POST + jeton CSRF)
     });
 })();
-</script>
+</script>

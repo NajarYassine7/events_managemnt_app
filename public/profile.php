@@ -110,4 +110,4 @@ require __DIR__ . '/../includes/header.php';
         <button class="btn btn--primary" type="submit">Modifier le mot de passe</button>
     </form>
 </main>
-<?php require __DIR__ . '/../includes/footer.php'; ?>
+<?php require __DIR__ . '/../includes/footer.php'; ?>
