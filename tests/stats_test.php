@@ -8,11 +8,11 @@ if (PHP_SAPI !== 'cli') {
 }
 
 /**
- * Run with:  /mnt/c/xampp/php/php.exe tests/stats_test.php
- * (ou sous Windows : C:\xampp\php\php.exe tests\stats_test.php)
+ * Run with:  C:\xampp\php\php.exe tests\stats_test.php
  * Needs a freshly imported seed.sql (schema.sql, then seed.sql).
  * Assumes the seed dates: events 1-3 in the future, event 4 in the past (relative to the import day).
- * Read-only: this script changes nothing in the database.
+ * The empty-data cases at the end write inside a transaction that is rolled back:
+ * the database is left unchanged.
  */
 require __DIR__ . '/../models/Stats.php';
 
@@ -90,4 +90,73 @@ $expectedMonths = (int)db()->query(
 )->fetchColumn();
 check('by month: seed total = 14',                   array_sum(array_column($m, 'total')) === 14);
 check('by month: every registration month is listed', count($m) === $expectedMonths);
+
+// ===========================================================================
+// ---- cas sans aucune inscription (pas de division par zéro) ---------------
+// Tout est fait dans une transaction annulée à la fin : la base reste inchangée.
+// ===========================================================================
+$pdo = db();
+$pdo->beginTransaction();
+
+try {
+    // --- A) un événement neuf, sans aucune inscription ---------------------
+    $pdo->prepare(
+        "INSERT INTO events (title, description, event_date, event_time, venue_id, max_capacity, organizer_id)
+         VALUES ('Événement vide', 'Aucune inscription', DATE_ADD(CURDATE(), INTERVAL 20 DAY), '10:00:00', 1, 10, 2)"
+    )->execute();
+    $newId = (int)$pdo->lastInsertId();
+
+    $byEvent = Stats::registrationsByEvent();
+    check('empty event: listed in registrationsByEvent', isset($byEvent[$newId]));
+    check('empty event: total = 0',                      ($byEvent[$newId]['total'] ?? -1) === 0);
+    check('empty event: every status = 0',
+        isset($byEvent[$newId]) && array_sum($byEvent[$newId]['statuses']) === 0);
+
+    $emptyRate = null;
+    foreach (Stats::fillRates() as $row) {
+        if ($row['event_id'] === $newId) { $emptyRate = $row['rate']; }
+    }
+    check('empty event: fill rate = 0 (0/10), no crash', same($emptyRate, 0.0));
+
+    $topAll = Stats::topEvents(10);
+    $last   = end($topAll);
+    check('empty event: appears last in top with 0',     $last['event_id'] === $newId && $last['total'] === 0);
+    check('empty event: attendance rate = null',         Stats::attendanceRate($newId) === null);
+    check('empty event: counted as upcoming',            Stats::countEvents()['upcoming'] === 4);
+
+    // --- B) base sans AUCUNE inscription (événements conservés) ------------
+    $pdo->exec('DELETE FROM attendance');
+    $pdo->exec('DELETE FROM registrations');
+
+    $byEvent = Stats::registrationsByEvent();
+    check('no registration: events still listed (5)',    count($byEvent) === 5);
+    check('no registration: all totals = 0',             array_sum(array_column($byEvent, 'total')) === 0);
+    check('no registration: all fill rates = 0',
+        count(array_filter(Stats::fillRates(), fn($x) => same($x['rate'], 0.0))) === 5);
+    check('no registration: top totals all 0',           array_sum(array_column(Stats::topEvents(10), 'total')) === 0);
+    check('no registration: attendance event 4 = null',  Stats::attendanceRate(4) === null);
+    check('no registration: by month = empty list',      Stats::registrationsByMonth() === []);
+
+    // --- C) base sans aucun événement -------------------------------------
+    $pdo->exec('DELETE FROM events');
+
+    $c0 = Stats::countEvents();
+    check('no event: counts are all 0',                  $c0 === ['total' => 0, 'upcoming' => 0, 'past' => 0]);
+    check('no event: registrationsByEvent = []',         Stats::registrationsByEvent() === []);
+    check('no event: fillRates = []',                    Stats::fillRates() === []);
+    check('no event: topEvents = []',                    Stats::topEvents() === []);
+    check('no event: attendanceRate = null',             Stats::attendanceRate(1) === null);
+} catch (Throwable $e) {
+    check('no exception on empty data: ' . $e->getMessage(), false);
+} finally {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+}
+
+// la base est revenue à l'état du seed
+check('rollback: 4 events again',                 Stats::countEvents()['total'] === 4);
+check('rollback: 14 registrations again',         array_sum(array_column(Stats::registrationsByEvent(), 'total')) === 14);
+check('rollback: attendance event 4 = 66.67',     same(Stats::attendanceRate(4), 66.67));
+
 echo PHP_EOL . 'Done.' . PHP_EOL;
