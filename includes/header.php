@@ -16,10 +16,17 @@ $roleLabels = [
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><?= e($pageTitle ?? 'Gestion des évènements') ?></title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Source+Sans+3:wght@400;600;700&display=swap">
+    <script>document.documentElement.style.setProperty('--bg-delay', (-(Date.now() / 1000) % 36).toFixed(2) + 's');</script>
     <link rel="stylesheet" href="css/style.css">
+    <script src="js/app.js" defer></script>
+    <script src="js/background.js" defer></script>
 </head>
 
 <body>
+    <a class="skip-link" href="#contenu">Aller au contenu</a>
     <header class="navbar">
         <div class="nav-container">
             <a class="brand" href="index.php">
@@ -42,9 +49,9 @@ $roleLabels = [
                 </svg>
             </button>
 
-            <div class="nav-collapse" id="navCollapse" style="display: flex; flex: 1; align-items: center; justify-content: space-between;">
+            <div class="nav-collapse" id="navCollapse">
                 <nav class="nav-menu" aria-label="Navigation principale">
-                    <a class="nav-link <?= $currentPage === 'index.php' ? 'active' : '' ?>" href="index.php">Accueil</a>
+                    <a class="nav-link <?= $currentPage === 'index.php' ? 'active' : '' ?>" href="index.php" <?= $currentPage === 'index.php' ? 'aria-current="page"' : '' ?>>Accueil</a>
                     <a class="nav-link <?= in_array($currentPage, ['events.php', 'event.php', 'event_edit.php'], true) ? 'active' : '' ?>" href="events.php">Évènements</a>
 
                     <?php if ($navUser): ?>
@@ -54,12 +61,13 @@ $roleLabels = [
 
                     <?php if ($navUser && in_array($navUser['role'], ['organizer', 'admin'], true)): ?>
                         <a class="nav-link <?= in_array($currentPage, ['my_events.php', 'event_attendance.php', 'event_registrations.php'], true) ? 'active' : '' ?>" href="my_events.php">Mes évènements</a>
-                        <a class="nav-link <?= $currentPage === 'event_create.php' ? 'active' : '' ?>" href="event_create.php">+ Créer un évènement</a>
+                        <a class="btn btn--primary btn--sm nav-cta" href="event_create.php" aria-label="Créer un évènement">+ Créer<span class="nav-cta-long"> un évènement</span></a>
                     <?php endif; ?>
 
                     <?php if ($navUser && $navUser['role'] === 'admin'): ?>
-                        <a class="nav-link <?= $currentPage === 'admin_users.php' ? 'active' : '' ?>" href="admin_users.php">Gestion utilisateurs</a>
+                        <a class="nav-link <?= $currentPage === 'admin_users.php' ? 'active' : '' ?>" href="admin_users.php">Utilisateurs</a>
                         <a class="nav-link <?= $currentPage === 'venues.php' ? 'active' : '' ?>" href="venues.php">Lieux</a>
+                        <a class="nav-link <?= $currentPage === 'stats.php' ? 'active' : '' ?>" href="stats.php" <?= $currentPage === 'stats.php' ? 'aria-current="page"' : '' ?>>Statistiques</a>
                     <?php endif; ?>
                 </nav>
 
@@ -69,25 +77,25 @@ $roleLabels = [
                         $role = $navUser['role'] ?? 'participant';
                         $roleLabel = $roleLabels[$role] ?? $role;
                         ?>
-                        <span class="user-pill">
-                            <span><?= e($navUser['name']) ?></span>
+                        <a class="user-pill<?= $currentPage === 'profile.php' ? ' is-active' : '' ?>" href="profile.php"
+                           aria-label="Mon profil : <?= e($navUser['name']) ?>" title="Mon profil">
+                            <span class="user-pill-name"><?= e($navUser['name']) ?></span>
                             <span class="role-badge role-<?= e($role) ?>"><?= e($roleLabel) ?></span>
-                        </span>
-                        <a class="btn-nav-outline <?= $currentPage === 'profile.php' ? 'active' : '' ?>" href="profile.php">Mon profil</a>
+                        </a>
                         <form method="post" action="logout.php" class="inline">
                             <?= csrf_field() ?>
-                            <button type="submit" class="btn-logout">Déconnexion</button>
+                            <button type="submit" class="btn btn--ghost btn--sm">Déconnexion</button>
                         </form>
                     <?php else: ?>
-                        <a class="btn-nav-outline" href="login.php">Connexion</a>
-                        <a class="btn-nav-primary" href="register.php">Inscription</a>
+                        <a class="btn btn--outline btn--sm" href="login.php">Connexion</a>
+                        <a class="btn btn--primary btn--sm" href="register.php">Inscription</a>
                     <?php endif; ?>
                 </div>
             </div>
         </div>
     </header>
 
-    <div class="main-content">
+    <div class="main-content" id="contenu">
         <?php $flashes = flash_get(); ?>
         <?php if (!empty($flashes)): ?>
             <div class="flash-container">

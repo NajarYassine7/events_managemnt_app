@@ -12,41 +12,70 @@ if ($event === null) {
     render_error(404, "Cet événement n'existe pas.");
 }
 
+$canManage = Event::canManage($event, current_user());
+$parts = fr_date_parts((string)$event['event_date']);
+$isPast = event_is_past($event);
+
 $pageTitle = $event['title'];
 require __DIR__ . '/../includes/header.php';
 ?>
 <main class="container">
-    <h1><?= e($event['title']) ?></h1>
+    <a class="btn btn--ghost btn--sm back-link" href="events.php">← Retour à la liste</a>
 
-    <div class="card">
-        <p><strong>Date :</strong> <?= e($event['event_date']) ?></p>
-        <p><strong>Heure :</strong> <?= e(substr((string)$event['event_time'], 0, 5)) ?></p>
-        <p><strong>Lieu :</strong> <?= e($event['venue_name']) ?> (<?= e($event['venue_address']) ?>)</p>
-        <p><strong>Capacité maximale :</strong> <?= (int)$event['max_capacity'] ?></p>
-        <p><strong>Organisateur :</strong> <?= e($event['organizer_name']) ?></p>
-        <p><?= nl2br(e($event['description'] ?? '')) ?></p>
+    <section class="event-hero">
+        <img class="event-hero-img" src="<?= e(event_cover_url($event)) ?>"
+             alt="Visuel de l'évènement : <?= e($event['title']) ?>" width="1600" height="900">
+        <div class="event-hero-overlay">
+            <p class="event-hero-status"><?= $isPast ? 'Évènement passé' : 'Évènement à venir' ?></p>
+            <h1><?= e($event['title']) ?></h1>
+            <ul class="event-chips">
+                <li><?= e($parts['long']) ?></li>
+                <li><?= e(substr((string)$event['event_time'], 0, 5)) ?></li>
+                <li><?= e($event['venue_name']) ?></li>
+                <li><?= (int)$event['max_capacity'] ?> places</li>
+            </ul>
+        </div>
+    </section>
+
+    <div class="event-layout">
+        <section class="card event-about">
+            <h2>À propos de l'évènement</h2>
+            <?php if (trim((string)($event['description'] ?? '')) !== ''): ?>
+                <p class="event-description"><?= nl2br(e($event['description'])) ?></p>
+            <?php else: ?>
+                <p class="muted">Aucune description n'a été ajoutée pour cet évènement.</p>
+            <?php endif; ?>
+
+            <dl class="facts">
+                <div><dt>Lieu</dt><dd><?= e($event['venue_name']) ?> <span class="muted">(<?= e($event['venue_address']) ?>)</span></dd></div>
+                <div><dt>Organisateur</dt><dd><?= e($event['organizer_name']) ?></dd></div>
+                <div><dt>Capacité maximale</dt><dd><?= (int)$event['max_capacity'] ?></dd></div>
+            </dl>
+
+            <?php if ($canManage): ?>
+                <div class="manage-actions">
+                    <a class="btn btn--outline" href="event_edit.php?id=<?= (int)$event['id'] ?>">Modifier</a>
+                    <a class="btn btn--outline" href="event_registrations.php?event_id=<?= (int)$event['id'] ?>">Gérer les inscriptions</a>
+                    <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
+                          data-title="<?= e($event['title']) ?>"
+                          data-registrations="<?= Event::registrationCount((int)$event['id']) ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="id" value="<?= (int)$event['id'] ?>">
+                        <button type="submit" class="btn btn--danger-outline">Supprimer</button>
+                    </form>
+                </div>
+            <?php endif; ?>
+        </section>
+
+        <aside class="event-aside">
+            <?php
+            $box = __DIR__ . '/../includes/registration_box.php';   // fichier de C
+            if (is_file($box)) { require $box; }
+            ?>
+        </aside>
     </div>
 
-    <div class="btn-row">
-        <a class="btn-nav-outline" href="events.php">← Retour à la liste</a>
-        <?php if (Event::canManage($event, current_user())): ?>
-            <a class="btn-nav-primary" href="event_edit.php?id=<?= (int)$event['id'] ?>">Modifier</a>
-            <a class="btn-nav-outline" href="event_registrations.php?event_id=<?= (int)$event['id'] ?>">Gérer les inscriptions</a>
-            <form method="post" action="event_delete.php" class="inline-form js-confirm-delete"
-                  data-title="<?= e($event['title']) ?>">
-                <?= csrf_field() ?>
-                <input type="hidden" name="id" value="<?= (int)$event['id'] ?>">
-                <button type="submit" class="btn-danger-outline">Supprimer</button>
-            </form>
-        <?php endif; ?>
-    </div>
-
-    <?php
-    $box = __DIR__ . '/../includes/registration_box.php';   // fichier de C
-    if (is_file($box)) { require $box; }
-    ?>
-
-    <?php if (Event::canManage($event, current_user())): ?>
+    <?php if ($canManage): ?>
         <?php require __DIR__ . '/../includes/confirm_delete.php'; ?>
     <?php endif; ?>
 </main>

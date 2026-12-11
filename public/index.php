@@ -22,38 +22,43 @@ require __DIR__ . '/../includes/header.php';
     <!-- Section Hero -->
     <section class="hero-section">
         <div class="hero-container">
-            <div class="hero-badge">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-                    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
-                </svg>
-                <span>Plateforme de gestion d'évènements</span>
+            <div class="hero-copy">
+                <p class="hero-badge">
+                    <span class="hero-badge-dot" aria-hidden="true"></span>
+                    Plateforme de gestion d'évènements
+                </p>
+
+                <?php if ($user): ?>
+                    <h1 class="hero-title">Bienvenue, <span><?= e($user['name']) ?></span></h1>
+                    <p class="hero-subtitle">
+                        Consultez le catalogue des évènements à venir, gérez vos inscriptions en temps réel et suivez toutes vos participations depuis votre espace.
+                    </p>
+                    <div class="hero-actions">
+                        <a href="events.php" class="btn btn--primary btn--lg">Explorer les évènements</a>
+                        <?php if (in_array($user['role'], ['organizer', 'admin'], true)): ?>
+                            <a href="event_create.php" class="btn btn--light btn--lg">+ Créer un évènement</a>
+                        <?php else: ?>
+                            <a href="profile.php" class="btn btn--light btn--lg">Accéder à mon profil</a>
+                        <?php endif; ?>
+                    </div>
+                <?php else: ?>
+                    <h1 class="hero-title">Découvrez, réservez et organisez vos <span>évènements</span></h1>
+                    <p class="hero-subtitle">
+                        Une plateforme simple et rapide pour explorer les conférences, ateliers et rencontres, et suivre vos participations en un clic.
+                    </p>
+                    <div class="hero-actions">
+                        <a href="events.php" class="btn btn--primary btn--lg">Voir le catalogue</a>
+                        <a href="register.php" class="btn btn--light btn--lg">Créer un compte</a>
+                    </div>
+                <?php endif; ?>
             </div>
 
-            <?php if ($user): ?>
-                <h1 class="hero-title">
-                    Bienvenue, <span><?= e($user['name']) ?></span>
-                </h1>
-                <p class="hero-subtitle">
-                    Consultez le catalogue des évènements à venir, gérez vos inscriptions en temps réel et suivez toutes vos participations depuis votre espace.
-                </p>
-                <div class="hero-actions">
-                    <a href="events.php" class="btn-hero-primary">Explorer les évènements</a>
-                    <?php if (in_array($user['role'], ['organizer', 'admin'], true)): ?>
-                        <a href="event_create.php" class="btn-hero-secondary">+ Créer un évènement</a>
-                    <?php else: ?>
-                        <a href="profile.php" class="btn-hero-secondary">Accéder à mon profil</a>
-                    <?php endif; ?>
-                </div>
-            <?php else: ?>
-                <h1 class="hero-title">
-                    Découvrez, réservez et organisez vos <span>évènements</span>
-                </h1>
-                <p class="hero-subtitle">
-                    Une plateforme simple et rapide pour explorer les conférences, ateliers et rencontres près de chez vous, et suivre vos participations en un clic.
-                </p>
-                <div class="hero-actions">
-                    <a href="events.php" class="btn-hero-primary">Voir le catalogue</a>
-                    <a href="register.php" class="btn-hero-secondary">Créer un compte</a>
+            <?php if (!empty($featuredEvents)): ?>
+                <div class="hero-mosaic" aria-hidden="true">
+                    <?php foreach (array_slice($featuredEvents, 0, 3) as $i => $ev): ?>
+                        <img class="hero-mosaic-item hero-mosaic-item--<?= $i + 1 ?>"
+                             src="<?= e(event_cover_url($ev)) ?>" alt="" width="1600" height="900">
+                    <?php endforeach; ?>
                 </div>
             <?php endif; ?>
         </div>
@@ -114,29 +119,12 @@ require __DIR__ . '/../includes/header.php';
                     <h2>Évènements à la une</h2>
                     <p>Les prochains rendez-vous ouverts aux inscriptions.</p>
                 </div>
-                <a href="events.php" class="section-link">Voir tout le catalogue &rarr;</a>
+                <a href="events.php" class="btn btn--outline">Voir tout le catalogue</a>
             </div>
 
-            <div class="grid-3">
-                <?php foreach ($featuredEvents as $ev): ?>
-                    <article class="event-preview-card">
-                        <div>
-                            <?php if (!empty($ev['event_date'])): ?>
-                                <span class="event-date-tag">
-                                    <?= e(date('d/m/Y', strtotime((string)$ev['event_date'])) . ' à ' . substr((string)$ev['event_time'], 0, 5)) ?> </span>
-                            <?php endif; ?>
-                            <h3><?= e((string)$ev['title']) ?></h3>
-                            <p>
-                                <?php
-                                $desc = (string)($ev['description'] ?? '');
-                                echo e(mb_strlen($desc) > 110 ? mb_substr($desc, 0, 110) . '...' : $desc);
-                                ?>
-                            </p>
-                        </div>
-                        <a href="event.php?id=<?= (int)$ev['id'] ?>" class="btn-nav-outline" style="text-align: center;">
-                            Voir les détails
-                        </a>
-                    </article>
+            <div class="event-grid">
+                <?php foreach ($featuredEvents as $i => $ev): ?>
+                    <?php render_event_card($ev, $i); ?>
                 <?php endforeach; ?>
             </div>
         </section>

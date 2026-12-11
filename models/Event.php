@@ -13,7 +13,7 @@ class Event
     {
         return db()->query(
             'SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
-                    v.name AS venue_name
+                    e.cover_image, v.name AS venue_name
              FROM events e
              JOIN venues v ON v.id = e.venue_id
              ORDER BY e.event_date, e.event_time'
@@ -193,7 +193,7 @@ class Event
             : 'e.event_date, e.event_time';
 
         $sql = 'SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
-                       e.organizer_id, v.name AS venue_name
+                       e.organizer_id, e.cover_image, v.name AS venue_name
                 FROM events e
                 JOIN venues v ON v.id = e.venue_id'
              . $whereSql
@@ -242,10 +242,9 @@ class Event
         [$whereSql, $params] = self::buildWhere($filters);
 
         $sql = "SELECT e.id, e.title, e.event_date, e.event_time, e.max_capacity,
-                       e.organizer_id, v.name AS venue_name,
+                       e.organizer_id, e.cover_image, v.name AS venue_name,
                        COUNT(CASE WHEN r.status IN ('pending', 'confirmed') THEN 1 END) AS seats_taken,
                        COUNT(CASE WHEN r.status = 'pending' THEN 1 END)                 AS pending_count,
-                       COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
                        COUNT(CASE WHEN r.status = 'waitlisted' THEN 1 END)              AS waitlisted_count,
                     COUNT(r.id)                                                      AS registrations_total
                        
@@ -254,7 +253,7 @@ class Event
                 LEFT JOIN registrations r ON r.event_id = e.id"
              . $whereSql
              . ' GROUP BY e.id, e.title, e.event_date, e.event_time, e.max_capacity,
-                          e.organizer_id, v.name
+                          e.organizer_id, e.cover_image, v.name
                 ORDER BY e.event_date, e.event_time';
 
         $stmt = db()->prepare($sql);
@@ -272,12 +271,13 @@ class Event
         $description = trim((string)($data['description'] ?? ''));
         $stmt = db()->prepare(
             'INSERT INTO events
-               (title, description, event_date, event_time, venue_id, max_capacity, organizer_id)
-             VALUES (?, ?, ?, ?, ?, ?, ?)'
+               (title, description, cover_image, event_date, event_time, venue_id, max_capacity, organizer_id)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
         );
         $stmt->execute([
             trim((string)$data['title']),
             $description === '' ? null : $description,
+            isset($data['cover_image']) && $data['cover_image'] !== '' ? (string)$data['cover_image'] : null,
             (string)$data['event_date'],
             (string)$data['event_time'],
             (int)$data['venue_id'],
@@ -308,6 +308,13 @@ class Event
         ]);
     }
 
+    /** Remplace le chemin de la photo de couverture (null = aucune). */
+    public static function setCoverImage(int $id, ?string $path): void
+    {
+        $stmt = db()->prepare('UPDATE events SET cover_image = ? WHERE id = ?');
+        $stmt->execute([$path, $id]);
+    }
+
     /** Supprime un événement par son id. */
     public static function delete(int $id): void
     {
@@ -326,7 +333,8 @@ class Event
     public static function upcoming(int $limit = 3): array
     {
         $stmt = db()->prepare(
-            'SELECT e.id, e.title, e.description, e.event_date, e.event_time, v.name AS venue_name
+            'SELECT e.id, e.title, e.description, e.cover_image, e.event_date, e.event_time,
+                    e.max_capacity, v.name AS venue_name
          FROM events e
          JOIN venues v ON v.id = e.venue_id
          WHERE TIMESTAMP(e.event_date, e.event_time) >= NOW()

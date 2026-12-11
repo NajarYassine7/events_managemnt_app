@@ -87,7 +87,7 @@ require __DIR__ . '/../includes/header.php';
         <input id="phone" name="phone" value="<?= e($user['phone'] ?? '') ?>" maxlength="20">
         <?php if (isset($errors['phone'])): ?><div class="field-error"><?= e($errors['phone']) ?></div><?php endif; ?>
 
-        <button class="primary" type="submit">Enregistrer</button>
+        <button class="btn btn--primary" type="submit">Enregistrer</button>
     </form>
 
     <h2>Changer le mot de passe</h2>
@@ -107,7 +107,7 @@ require __DIR__ . '/../includes/header.php';
         <input id="new_password_confirm" name="new_password_confirm" type="password" required autocomplete="new-password">
         <?php if (isset($pwErrors['new_password_confirm'])): ?><div class="field-error"><?= e($pwErrors['new_password_confirm']) ?></div><?php endif; ?>
 
-        <button class="primary" type="submit">Modifier le mot de passe</button>
+        <button class="btn btn--primary" type="submit">Modifier le mot de passe</button>
     </form>
 </main>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

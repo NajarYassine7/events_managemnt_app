@@ -114,9 +114,9 @@ require __DIR__ . '/../includes/header.php';
         <textarea id="description" name="description" rows="3"><?= e($old['description']) ?></textarea>
         <?php if (isset($errors['description'])): ?><p class="error"><?= e($errors['description']) ?></p><?php endif; ?>
 
-        <button type="submit" class="primary"><?= $editId !== null ? 'Enregistrer' : 'Ajouter' ?></button>
+        <button type="submit" class="btn btn--primary"><?= $editId !== null ? 'Enregistrer' : 'Ajouter' ?></button>
         <?php if ($editId !== null): ?>
-            <a href="venues.php">Annuler</a>
+            <a class="btn btn--ghost" href="venues.php">Annuler</a>
         <?php endif; ?>
     </form>
 
@@ -142,13 +142,13 @@ require __DIR__ . '/../includes/header.php';
                         <td><?= (int)$v['capacity'] ?></td>
                         <td><?= e($v['description']) ?></td>
                         <td>
-                            <a href="venues.php?edit=<?= (int)$v['id'] ?>">Modifier</a>
+                            <a class="btn btn--outline btn--sm" href="venues.php?edit=<?= (int)$v['id'] ?>">Modifier</a>
                             <form method="post" class="inline"
                                 onsubmit="return confirm('Supprimer ce lieu ?');">
                                 <?= csrf_field() ?>
                                 <input type="hidden" name="action" value="delete">
                                 <input type="hidden" name="venue_id" value="<?= (int)$v['id'] ?>">
-                                <button type="submit" class="btn-danger">Supprimer</button>
+                                <button type="submit" class="btn btn--danger">Supprimer</button>
                             </form>
                         </td>
                     </tr>

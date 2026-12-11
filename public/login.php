@@ -95,7 +95,7 @@ require __DIR__ . '/../includes/header.php';
             </div>
         </div>
 
-        <button class="primary" type="submit">Se connecter</button>
+        <button class="btn btn--primary" type="submit">Se connecter</button>
     </form>
 
     <p class="auth-footer">

@@ -91,7 +91,7 @@ class Stats
                 'title'        => $row['title'],
                 'confirmed'    => $confirmed,
                 'max_capacity' => $max,
-                'rate'         => round($confirmed / $max * 100, 2),
+                'rate'         => $max > 0 ? round($confirmed / $max * 100, 2) : 0.0,   // jamais de division par zéro
             ];
         }
         return $rates;

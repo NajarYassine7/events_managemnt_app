@@ -74,69 +74,75 @@ $pageTitle = 'Feuille de présence';
 require __DIR__ . '/../includes/header.php';
 ?>
 <main class="container">
-    <h1>Présences — <?= e($event['title']) ?></h1>
-
-    <p>
-        <?= e($event['event_date']) ?> à <?= e(substr((string)$event['event_time'], 0, 5)) ?>
-        — <?= e($event['venue_name']) ?>
-    </p>
+    <header class="page-header">
+        <div>
+            <h1>Présences : <?= e($event['title']) ?></h1>
+            <p class="page-lead">
+                <?= e(fr_date_parts((string)$event['event_date'])['long']) ?> à <?= e(substr((string)$event['event_time'], 0, 5)) ?>,
+                <?= e($event['venue_name']) ?>
+            </p>
+        </div>
+        <a class="btn btn--outline" href="event_attendance_pdf.php?id=<?= (int)$event['id'] ?>">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+            Télécharger la liste PDF
+        </a>
+    </header>
 
     <?php if (!$hasStarted): ?>
-        <p class="flash flash-error">L'événement n'a pas encore commencé : l'enregistrement des présences sera disponible dès le début de l'événement.</p>
+        <div class="flash flash-info" role="status">L'évènement n'a pas encore commencé : l'enregistrement des présences sera disponible dès son début.</div>
     <?php endif; ?>
 
     <?php if ($participants === []): ?>
-        <p>Aucun participant.</p>
+        <div class="empty-state card">
+            <h2>Aucun participant confirmé</h2>
+            <p>Les présences pourront être saisies dès qu'une inscription sera confirmée.</p>
+        </div>
     <?php else: ?>
-        <form method="post">
+        <form method="post" data-submit-loading>
             <?= csrf_field() ?>
-            <table>
-                <thead>
-                    <tr>
-                        <th>Participant</th>
-                        <th>E-mail</th>
-                        <th>Présence</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($participants as $p): ?>
-                        <?php $regId = (int)$p['registration_id']; ?>
+            <div class="table-wrap card">
+                <table class="data-table">
+                    <thead>
                         <tr>
-                            <td><?= e($p['user_name']) ?></td>
-                            <td><?= e($p['user_email']) ?></td>
-                            <td>
-                                <label style="margin-right: 1rem;">
-                                    <input type="radio"
-                                           name="attendance[<?= $regId ?>]"
-                                           value="1"
-                                           <?= $p['present'] === 1 ? 'checked' : '' ?>
-                                           <?= !$hasStarted ? 'disabled' : '' ?>>
-                                    Présent
-                                </label>
-                                <label>
-                                    <input type="radio"
-                                           name="attendance[<?= $regId ?>]"
-                                           value="0"
-                                           <?= $p['present'] === 0 ? 'checked' : '' ?>
-                                           <?= !$hasStarted ? 'disabled' : '' ?>>
-                                    Absent
-                                </label>
-                            </td>
+                            <th scope="col">Participant</th>
+                            <th scope="col">E-mail</th>
+                            <th scope="col">Présence</th>
                         </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($participants as $p): ?>
+                            <?php $regId = (int)$p['registration_id']; ?>
+                            <tr>
+                                <td data-label="Participant"><strong><?= e($p['user_name']) ?></strong></td>
+                                <td data-label="E-mail"><?= e($p['user_email']) ?></td>
+                                <td data-label="Présence">
+                                    <div class="choice-pills" role="radiogroup" aria-label="Présence de <?= e($p['user_name']) ?>">
+                                        <label class="choice-pill choice-pill--yes">
+                                            <input type="radio" name="attendance[<?= $regId ?>]" value="1"
+                                                   <?= $p['present'] === 1 ? 'checked' : '' ?> <?= !$hasStarted ? 'disabled' : '' ?>>
+                                            <span>Présent</span>
+                                        </label>
+                                        <label class="choice-pill choice-pill--no">
+                                            <input type="radio" name="attendance[<?= $regId ?>]" value="0"
+                                                   <?= $p['present'] === 0 ? 'checked' : '' ?> <?= !$hasStarted ? 'disabled' : '' ?>>
+                                            <span>Absent</span>
+                                        </label>
+                                    </div>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
 
             <?php if ($hasStarted): ?>
-                <div class="btn-row" style="margin-top: 1rem;">
-                    <button type="submit" class="btn-nav-primary">Enregistrer</button>
+                <div class="btn-row">
+                    <button type="submit" class="btn btn--primary">Enregistrer les présences</button>
                 </div>
             <?php endif; ?>
         </form>
     <?php endif; ?>
 
-    <p style="margin-top: 1.5rem;">
-        <a class="btn-nav-outline" href="my_events.php">Retour à mes événements</a>
-    </p>
+    <p class="btn-row"><a class="btn btn--ghost" href="my_events.php">← Retour à mes évènements</a></p>
 </main>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

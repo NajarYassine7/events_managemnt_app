@@ -13,47 +13,52 @@ $pageTitle = 'Mon historique de participation';
 require __DIR__ . '/../includes/header.php';
 ?>
 <main class="container">
-    <h1>Mon historique de participation</h1>
+    <header class="page-header">
+        <div>
+            <h1>Mon historique de participation</h1>
+            <p class="page-lead">Vos inscriptions confirmées et votre présence à chaque évènement.</p>
+        </div>
+    </header>
 
     <?php if ($history === []): ?>
-        <p>Vous n'avez encore aucune participation confirmée.</p>
+        <div class="empty-state card">
+            <h2>Aucune participation pour le moment</h2>
+            <p>Inscrivez-vous à un évènement : il apparaîtra ici une fois votre inscription confirmée.</p>
+            <a class="btn btn--primary" href="events.php">Voir le catalogue</a>
+        </div>
     <?php else: ?>
-        <table>
-            <thead>
-                <tr>
-                    <th>Événement</th>
-                    <th>Date</th>
-                    <th>Heure</th>
-                    <th>Lieu</th>
-                    <th>Statut de présence</th>
-                </tr>
-            </thead>
-            <tbody>
-                <?php foreach ($history as $item): ?>
+        <div class="table-wrap card">
+            <table class="data-table">
+                <thead>
                     <tr>
-                        <td>
-                            <a href="event.php?id=<?= (int)$item['event_id'] ?>">
-                                <?= e($item['title']) ?>
-                            </a>
-                        </td>
-                        <td><?= e($item['event_date']) ?></td>
-                        <td><?= e(substr((string)$item['event_time'], 0, 5)) ?></td>
-                        <td><?= e($item['venue_name']) ?></td>
-                        <td>
-                            <?php if ($item['present'] === 1): ?>
-                                <span class="badge badge-confirmed">Présent</span>
-                            <?php elseif ($item['present'] === 0): ?>
-                                <span class="badge badge-rejected">Absent</span>
-                            <?php elseif ($item['is_past']): ?>
-                                <span class="badge badge-pending">Non renseigné</span>
-                            <?php else: ?>
-                                <span class="badge badge-waitlisted">À venir</span>
-                            <?php endif; ?>
-                        </td>
+                        <th scope="col">Évènement</th>
+                        <th scope="col">Date</th>
+                        <th scope="col">Lieu</th>
+                        <th scope="col">Présence</th>
                     </tr>
-                <?php endforeach; ?>
-            </tbody>
-        </table>
+                </thead>
+                <tbody>
+                    <?php foreach ($history as $item): ?>
+                        <tr>
+                            <td data-label="Évènement"><a href="event.php?id=<?= (int)$item['event_id'] ?>"><strong><?= e($item['title']) ?></strong></a></td>
+                            <td data-label="Date"><?= e(date('d/m/Y', strtotime((string)$item['event_date']))) ?>, <?= e(substr((string)$item['event_time'], 0, 5)) ?></td>
+                            <td data-label="Lieu"><?= e($item['venue_name']) ?></td>
+                            <td data-label="Présence">
+                                <?php if ($item['present'] === 1): ?>
+                                    <span class="badge badge-confirmed">Présent</span>
+                                <?php elseif ($item['present'] === 0): ?>
+                                    <span class="badge badge-rejected">Absent</span>
+                                <?php elseif ($item['is_past']): ?>
+                                    <span class="badge badge-pending">Non renseigné</span>
+                                <?php else: ?>
+                                    <span class="badge badge-waitlisted">À venir</span>
+                                <?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        </div>
     <?php endif; ?>
 </main>
 <?php require __DIR__ . '/../includes/footer.php'; ?>

@@ -50,6 +50,7 @@ CREATE TABLE events (
   id           INT UNSIGNED NOT NULL AUTO_INCREMENT,
   title        VARCHAR(200) NOT NULL,
   description  TEXT NULL,
+  cover_image  VARCHAR(255) NULL DEFAULT NULL,
   event_date   DATE NOT NULL,
   event_time   TIME NOT NULL,
   venue_id     INT UNSIGNED NOT NULL,
